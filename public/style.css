@@ -779,6 +779,10 @@ body.in-game .pkboard.ps { flex: 1 0 auto; height: auto; min-height: 250px; marg
 .method { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; border: 1.5px solid var(--edge-c); font-weight: 700; font-size: 15px; text-align: start; }
 .method > span { flex: 1; } .method b { font-weight: 800; color: #fde68a; }
 .method.busy { opacity: .6; pointer-events: none; }
+.method { cursor: pointer; width: 100%; transition: transform .12s, box-shadow .12s; }
+.method:hover { box-shadow: 0 0 16px rgba(56,189,248,.35); } .method:active { transform: scale(.98); }
+.method .chev { flex: none; color: var(--cyan, #22d3ee); display: flex; } .method .chev .ic { width: 18px; height: 18px; }
+.pay-box .play { width: 100%; }
 
 /* ---------- Persian (right to left) ---------- */
 [dir=rtl] body { line-height: 1.6; }

@@ -27,7 +27,7 @@ const RLABEL = { red: '🔴 Red', black: '⚫ Black', odd: 'Odd', even: 'Even' }
 const KIND = { signup: [I.spark, 'Welcome bonus'], bonus: [I.gift, 'Daily bonus'], referral: [I.users, 'Invite reward'], welcome: [I.users, 'Invited by a friend'], rescue: [I.gift, 'Rescue coins'], purchase: [I.star, 'Coins purchased'], refund: [I.star, 'Purchase refunded'] };
 
 let screen = null, mounted = null, activeGame = null, histFilter = '', openSheet = '';
-let shopPick = null, cryptoOrder = null; // shop: the pack being bought, and the crypto order whose wallet is on screen
+let shopPick = null, shopMethod = null, cryptoOrder = null; // shop: the pack being bought, the payment method opened ('stars' or a crypto network), and the crypto order whose wallet is on screen
 const UNIT = { trc20: 'USDT', bep20: 'USDT', trx: 'TRX' };
 
 // the server works out the level (/profile: level, xp, from, to); this only turns it into a progress bar
@@ -84,11 +84,11 @@ function nav(to) {
 }
 const back = () => {
   haptic('impactOccurred', 'light');
-  if (screen === 'shop' && (shopPick || cryptoOrder)) { // inside the checkout: one step back to the packs (an open crypto order stays valid)
-    if (cryptoOrder) cryptoOrder = null; else shopPick = null;
+  if (screen === 'shop' && shopPick) { // inside the checkout: one step back (payment page -> methods -> packs); an open crypto order stays valid
+    if (shopMethod || cryptoOrder) shopMethod = cryptoOrder = null; else shopPick = null;
     return RENDER.shop();
   }
-  shopPick = cryptoOrder = null;
+  shopPick = shopMethod = cryptoOrder = null;
   nav(screen === 'top' || screen === 'invites' ? 'profile' : screen === 'shop' ? 'wallet' : 'home');
 };
 $('#back').onclick = back;
@@ -151,14 +151,17 @@ async function buyPack(el) { // Telegram Stars
 }
 // ---- crypto: the server opens a gateway transaction and hands back the wallet to pay into; we only watch its status ----
 const safeImg = s => (/^(https:\/\/|data:image\/)/.test(s ?? '') ? s : /^[A-Za-z0-9+/=]{200,}$/.test(s ?? '') ? `data:image/png;base64,${s}` : null);
-async function payCrypto(net, el) {
-  if (buying) return;
-  buying = true; el.classList.add('busy'); haptic('impactOccurred', 'medium');
+async function payCrypto(net) { // the payment page is already open ("preparing"); this fetches the wallet and swaps it in
+  const pack = shopPick;
   try {
-    cryptoOrder = await api('/crypto/order', { pack: shopPick, network: net });
-    RENDER.shop(); watchOrder(cryptoOrder.id);
-  } catch (e) { toast(e.message); }
-  buying = false; el.classList.remove('busy');
+    const o = await api('/crypto/order', { pack, network: net });
+    if (screen !== 'shop' || shopPick !== pack || shopMethod !== net) return; // the player went back meanwhile; the order is reused next time
+    cryptoOrder = o;
+    RENDER.shop(); watchOrder(o.id);
+  } catch (e) {
+    toast(e.message);
+    if (screen === 'shop' && shopMethod === net) { shopMethod = null; RENDER.shop(); }
+  }
 }
 function showOrderStatus(o) {
   const el = $('[data-pay-status]');
@@ -171,7 +174,7 @@ async function checkOrder(id, manual) {
     if (cryptoOrder?.id !== id) return;
     cryptoOrder = o;
     if (o.status === 'paid') {
-      cryptoOrder = shopPick = null; setBalance(o.balance); haptic('notificationOccurred', 'success');
+      cryptoOrder = shopPick = shopMethod = null; setBalance(o.balance); haptic('notificationOccurred', 'success');
       toast(t('+{n} coins added', { n: fmt(o.coins) })); return nav('wallet');
     }
     showOrderStatus(o);
@@ -365,14 +368,31 @@ const RENDER = {
       return;
     }
     if (pack) {
+      const sum = `<div class="pay-sum"><b>${fmt(pack.coins)}</b> ${t('coins')}${pack.bonus ? ` · <span class="pos">${t('+{n}% bonus', { n: fmt(pack.bonus) })}</span>` : ''}</div>`;
+      const net = S.config.crypto.find(n => n.id === shopMethod);
+      if (shopMethod === 'stars') { // Telegram Stars page
+        $('#screen').innerHTML = `
+          <div class="sec-title" style="margin-top:4px">${t('Pay with {m}', { m: t('Telegram Stars') })}</div>
+          <div class="panel pay-box">${sum}
+            <p>${t('You pay {n} Stars. Telegram opens its own secure payment window.', { n: `<b class="amt">${fmt(pack.stars)}</b>` })}</p>
+            <button type="button" class="play" data-act="pay-stars-go">${I.star}${t('Pay {n} Stars', { n: fmt(pack.stars) })}</button>
+          </div>`;
+        return;
+      }
+      if (net) { // crypto page while the wallet is being prepared
+        $('#screen').innerHTML = `
+          <div class="sec-title" style="margin-top:4px">${t('Pay with {m}', { m: net.label })}</div>
+          <div class="panel pay-box">${sum}<div class="pay-status"><i class="spin"></i><span>${t('Preparing your payment…')}</span></div></div>`;
+        return;
+      }
+      // crypto first: it is the main way to pay; Stars is one more option, not the default
       $('#screen').innerHTML = `
         <div class="sec-title" style="margin-top:4px">${t('Choose how to pay')}</div>
-        <div class="panel pay-box"><div class="pay-sum"><b>${fmt(pack.coins)}</b> ${t('coins')}${pack.bonus ? ` · <span class="pos">${t('+{n}% bonus', { n: fmt(pack.bonus) })}</span>` : ''}</div></div>
+        <div class="panel pay-box">${sum}</div>
         <div class="methods">
-          <button type="button" class="panel method" data-act="pay-stars">${I.star}<span>${t('Telegram Stars')}</span><b>${fmt(pack.stars)}</b></button>
-          ${S.config.crypto.map(n => `<button type="button" class="panel method" data-act="pay-crypto" data-net="${n.id}">${I.cash}<span>${esc(n.label)}</span><b>$${pack.usd.toFixed(2)}</b></button>`).join('')}
-        </div>
-        <p class="note center">${t('Coins are for playing inside Plus Games only. They cannot be withdrawn or exchanged for money.')}</p>`;
+          ${S.config.crypto.map(n => `<button type="button" class="panel method" data-act="pay-crypto" data-net="${n.id}">${I.cash}<span>${esc(n.label)}</span><b>$${pack.usd.toFixed(2)}</b><span class="chev">${I.chevron}</span></button>`).join('')}
+          <button type="button" class="panel method" data-act="pay-stars">${I.star}<span>${t('Telegram Stars')}</span><b>${fmt(pack.stars)} ★</b><span class="chev">${I.chevron}</span></button>
+        </div>`;
       return;
     }
     $('#screen').innerHTML = `
@@ -384,8 +404,7 @@ const RENDER = {
           <b>${fmt(p.coins)}</b><small>${t('coins')}</small>
           ${p.bonus ? `<span class="bonus">${t('+{n}% bonus', { n: fmt(p.bonus) })}</span>` : '<span class="bonus muted">&nbsp;</span>'}
           <span class="price">${I.star}${fmt(p.stars)}</span>
-        </button>`).join('')}</div>
-      <p class="note center">${t('Coins are for playing inside Plus Games only. They cannot be withdrawn or exchanged for money.')}</p>`;
+        </button>`).join('')}</div>`;
   },
 
   async top() {
@@ -407,7 +426,7 @@ $('#screen').addEventListener('click', e => {
   if (lang) { openSheet = ''; return chooseLang(lang.dataset.lang); }
   if (card) { haptic('impactOccurred', 'light'); return go(card.dataset.go); }
   const pack = e.target.closest('[data-pack]');
-  if (pack) { haptic('impactOccurred', 'light'); shopPick = pack.dataset.pack; cryptoOrder = null; return RENDER.shop(); }
+  if (pack) { haptic('impactOccurred', 'light'); shopPick = pack.dataset.pack; shopMethod = cryptoOrder = null; return RENDER.shop(); }
   const addr = e.target.closest('[data-copy]');
   if (addr && !addr.dataset.act) return copyText(addr.dataset.copy);
   if (f) { histFilter = f.dataset.filter; haptic('selectionChanged'); return RENDER.history(); }
@@ -417,9 +436,10 @@ $('#screen').addEventListener('click', e => {
   if (act.dataset.act === 'invite') return invite();
   if (act.dataset.act === 'rescue') { act.disabled = true; return rescue(); }
   if (act.dataset.act === 'invites') return go('invites');
-  if (act.dataset.act === 'shop') { haptic('impactOccurred', 'light'); shopPick = cryptoOrder = null; return go('shop'); }
-  if (act.dataset.act === 'pay-stars') return buyPack(act);
-  if (act.dataset.act === 'pay-crypto') return payCrypto(act.dataset.net, act);
+  if (act.dataset.act === 'shop') { haptic('impactOccurred', 'light'); shopPick = shopMethod = cryptoOrder = null; return go('shop'); }
+  if (act.dataset.act === 'pay-stars') { haptic('impactOccurred', 'light'); shopMethod = 'stars'; return RENDER.shop(); }
+  if (act.dataset.act === 'pay-stars-go') return buyPack(act);
+  if (act.dataset.act === 'pay-crypto') { haptic('impactOccurred', 'light'); shopMethod = act.dataset.net; RENDER.shop(); return payCrypto(shopMethod); }
   if (act.dataset.act === 'copy') return copyText(act.dataset.copy);
   if (act.dataset.act === 'check') return checkOrder(cryptoOrder.id, true);
   if (act.dataset.act === 'top') return go('top');

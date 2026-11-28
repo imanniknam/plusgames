@@ -58,7 +58,6 @@ const FA = {
   'Rescue coins': 'سکه‌ی نجات', 'Coins purchased': 'خرید سکه', 'Purchase refunded': 'برگشت خرید',
   win: 'برد', bet: 'شرط', 'bet lowered': 'کاهش شرط', 'bal {n}': 'موجودی {n}', Game: 'بازی',
   coins: 'سکه', '+{n}% bonus': '+{n}٪ هدیه', Popular: 'محبوب', 'Best value': 'بهترین ارزش',
-  'Coins are for playing inside Plus Games only. They cannot be withdrawn or exchanged for money.': 'سکه‌ها فقط برای بازی داخل پلاس گیمز هستند و قابل برداشت یا تبدیل به پول نیستند.',
   'Open Plus Games in Telegram to buy coins': 'برای خرید سکه، پلاس گیمز را داخل تلگرام باز کن',
   'Payment failed. You were not charged.': 'پرداخت ناموفق بود. مبلغی کسر نشد.',
   'Payment received. Adding your coins…': 'پرداخت انجام شد. در حال افزودن سکه‌ها…',
@@ -66,6 +65,8 @@ const FA = {
   // crypto checkout
   'Choose how to pay': 'روش پرداخت را انتخاب کن', 'Telegram Stars': 'استارز تلگرام', 'Pay with {m}': 'پرداخت با {m}',
   'Send exactly {a} {u} on the {n} network.': 'دقیقاً {a} {u} را روی شبکه‌ی {n} بفرست.', 'Send ${a} on the {n} network.': 'مبلغ ${a} را روی شبکه‌ی {n} بفرست.',
+  'You pay {n} Stars. Telegram opens its own secure payment window.': 'مبلغ {n} استارز پرداخت می‌کنی. تلگرام پنجره‌ی پرداخت امن خودش را باز می‌کند.',
+  'Pay {n} Stars': 'پرداخت {n} استارز', 'Preparing your payment…': 'در حال آماده‌سازی پرداخت…',
   'Wallet address': 'آدرس کیف پول', 'Copy address': 'کپی آدرس', Copied: 'کپی شد', 'Press and hold the address to copy': 'برای کپی، آدرس را نگه دار',
   'Waiting for your payment…': 'در انتظار پرداخت شما…', 'I have paid': 'پرداخت کردم', 'Not received yet. It can take a few minutes.': 'هنوز نرسیده. ممکن است چند دقیقه طول بکشد.',
   'This payment expired. Start a new one.': 'این پرداخت منقضی شد. یک پرداخت تازه شروع کن.',
