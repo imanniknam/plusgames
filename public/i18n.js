@@ -65,6 +65,8 @@ const FA = {
   // crypto checkout
   'Choose how to pay': 'روش پرداخت را انتخاب کن', 'Telegram Stars': 'استارز تلگرام', 'Pay with {m}': 'پرداخت با {m}',
   'Send exactly {a} {u} on the {n} network.': 'دقیقاً {a} {u} را روی شبکه‌ی {n} بفرست.', 'Send ${a} on the {n} network.': 'مبلغ ${a} را روی شبکه‌ی {n} بفرست.',
+  'You pay {n} Stars. Telegram opens its own secure payment window.': 'مبلغ {n} استارز پرداخت می‌کنی. تلگرام پنجره‌ی پرداخت امن خودش را باز می‌کند.',
+  'Pay {n} Stars': 'پرداخت {n} استارز', 'Preparing your payment…': 'در حال آماده‌سازی پرداخت…',
   'Wallet address': 'آدرس کیف پول', 'Copy address': 'کپی آدرس', Copied: 'کپی شد', 'Press and hold the address to copy': 'برای کپی، آدرس را نگه دار',
   'Waiting for your payment…': 'در انتظار پرداخت شما…', 'I have paid': 'پرداخت کردم', 'Not received yet. It can take a few minutes.': 'هنوز نرسیده. ممکن است چند دقیقه طول بکشد.',
   'This payment expired. Start a new one.': 'این پرداخت منقضی شد. یک پرداخت تازه شروع کن.',
