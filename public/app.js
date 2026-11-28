@@ -24,7 +24,7 @@ const ALL_GAMES = {
 const GAMES = {};
 const isGame = k => typeof k === 'string' && Object.hasOwn(GAMES, k);
 const RLABEL = { red: '🔴 Red', black: '⚫ Black', odd: 'Odd', even: 'Even' };
-const KIND = { signup: [I.spark, 'Welcome bonus'], bonus: [I.gift, 'Daily bonus'], referral: [I.users, 'Invite reward'], welcome: [I.users, 'Invited by a friend'], rescue: [I.gift, 'Rescue coins'], purchase: [I.star, 'Coins purchased'], refund: [I.star, 'Purchase refunded'] };
+const KIND = { signup: [I.spark, 'Welcome bonus'], bonus: [I.gift, 'Daily bonus'], referral: [I.users, 'Invite reward'], welcome: [I.users, 'Invited by a friend'], rescue: [I.gift, 'Rescue coins'], purchase: [I.cash, 'Coins purchased'], refund: [I.cash, 'Purchase refunded'] };
 
 let screen = null, mounted = null, activeGame = null, histFilter = '', openSheet = '';
 let shopPick = null, shopMethod = null, cryptoOrder = null; // shop: the pack being bought, the payment method opened ('stars' or a crypto network), and the crypto order whose wallet is on screen
@@ -395,15 +395,16 @@ const RENDER = {
         </div>`;
       return;
     }
+    const usd = S.config.crypto.length > 0; // packs are priced in dollars when crypto is on; Stars only shows up as a payment method
     $('#screen').innerHTML = `
       <div class="sec-title" style="margin-top:4px">${t('Buy coins')}</div>
       <div class="packs">${S.config.shop.map((p, i) => `
-        <button type="button" class="pack panel ${p.tag ? 'hot' : ''}" data-pack="${p.id}" aria-label="${fmt(p.coins)} ${t('coins')} · ${fmt(p.stars)} Stars">
+        <button type="button" class="pack panel ${p.tag ? 'hot' : ''}" data-pack="${p.id}" aria-label="${fmt(p.coins)} ${t('coins')} · ${usd ? `$${p.usd.toFixed(2)}` : `${fmt(p.stars)} Stars`}">
           ${p.tag ? `<span class="tag">${t(p.tag)}</span>` : ''}
           <span class="pack-art">${COIN.repeat(Math.min(3, i + 1))}</span>
           <b>${fmt(p.coins)}</b><small>${t('coins')}</small>
           ${p.bonus ? `<span class="bonus">${t('+{n}% bonus', { n: fmt(p.bonus) })}</span>` : '<span class="bonus muted">&nbsp;</span>'}
-          <span class="price">${I.star}${fmt(p.stars)}</span>
+          ${usd ? `<span class="price usd">$${p.usd.toFixed(2)}</span>` : `<span class="price">${I.star}${fmt(p.stars)}</span>`}
         </button>`).join('')}</div>`;
   },
 
