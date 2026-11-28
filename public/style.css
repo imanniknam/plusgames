@@ -763,7 +763,9 @@ body.in-game .pkboard.ps { flex: 1 0 auto; height: auto; min-height: 250px; marg
 /* Stars price on the coin packs */
 .pack .price { display: flex; align-items: center; justify-content: center; gap: 5px; color: #fde68a; border-color: rgba(250,204,21,.45); }
 .pack .price .ic { width: 16px; height: 16px; }
-.pack .price.usd { color: #4ade80; border-color: rgba(74,222,128,.45); font-size: 15px; }
+.pack .price.usd { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--text); font-size: 17px; }
+.pack .buy-btn { width: 100%; margin-top: 8px; cursor: pointer; }
+.pack .price + .buy-btn:active { transform: scale(.97); }
 .pack.busy { opacity: .6; pointer-events: none; }
 
 /* checkout: how to pay, and the crypto wallet screen */
