@@ -53,7 +53,7 @@ const FA = {
 
   // wallet + shop
   'Your balance': 'موجودی شما', 'Daily {t}': 'روزانه {t}', 'Invite +{n}': 'دعوت +{n}', 'Out of coins? Get +{n}': 'سکه‌ات تمام شده؟ دریافت +{n}',
-  'Buy coins': 'خرید سکه', Transactions: 'تراکنش‌ها', 'Loading…': 'در حال بارگذاری…', 'No transactions yet': 'هنوز تراکنشی نیست',
+  'Buy coins': 'خرید سکه', Buy: 'خرید', Transactions: 'تراکنش‌ها', 'Loading…': 'در حال بارگذاری…', 'No transactions yet': 'هنوز تراکنشی نیست',
   'Welcome bonus': 'هدیه‌ی خوش‌آمد', 'Daily bonus': 'جایزه‌ی روزانه', 'Invite reward': 'پاداش دعوت', 'Invited by a friend': 'دعوت از طرف دوست',
   'Rescue coins': 'سکه‌ی نجات', 'Coins purchased': 'خرید سکه', 'Purchase refunded': 'برگشت خرید',
   win: 'برد', bet: 'شرط', 'bet lowered': 'کاهش شرط', 'bal {n}': 'موجودی {n}', Game: 'بازی',

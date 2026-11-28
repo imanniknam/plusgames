@@ -399,13 +399,14 @@ const RENDER = {
     $('#screen').innerHTML = `
       <div class="sec-title" style="margin-top:4px">${t('Buy coins')}</div>
       <div class="packs">${S.config.shop.map((p, i) => `
-        <button type="button" class="pack panel ${p.tag ? 'hot' : ''}" data-pack="${p.id}" aria-label="${fmt(p.coins)} ${t('coins')} · ${usd ? `$${p.usd.toFixed(2)}` : `${fmt(p.stars)} Stars`}">
+        <div class="pack panel ${p.tag ? 'hot' : ''}">
           ${p.tag ? `<span class="tag">${t(p.tag)}</span>` : ''}
           <span class="pack-art">${COIN.repeat(Math.min(3, i + 1))}</span>
           <b>${fmt(p.coins)}</b><small>${t('coins')}</small>
           ${p.bonus ? `<span class="bonus">${t('+{n}% bonus', { n: fmt(p.bonus) })}</span>` : '<span class="bonus muted">&nbsp;</span>'}
           ${usd ? `<span class="price usd">$${p.usd.toFixed(2)}</span>` : `<span class="price">${I.star}${fmt(p.stars)}</span>`}
-        </button>`).join('')}</div>`;
+          <button type="button" class="btn-green buy-btn" data-pack="${p.id}" aria-label="${t('Buy')} ${fmt(p.coins)} ${t('coins')}">${t('Buy')}</button>
+        </div>`).join('')}</div>`;
   },
 
   async top() {
