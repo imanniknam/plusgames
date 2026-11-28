@@ -55,7 +55,7 @@ Mini App (public/, vanilla JS modules) ──Authorization: tma <initData>──
 | "Rigged" claims | `sha256(seed)` shown before play and the seed after; **Verify** recomputes the result in the browser |
 
 **Tests**
-- `npm test` (27 tests, on in-memory PGlite or real Postgres via `TEST_DATABASE_URL`):
+- `npm test` (68 tests, on in-memory PGlite or real Postgres via `TEST_DATABASE_URL`):
   - odds and RTP per game, uniform roulette, crash resolution
   - full-board Mines (34.20x) and perfect-run Poop (30.40x), cash-out after the crash point
   - 30+ fuzzed payloads (never a 500, never charged)
@@ -83,6 +83,15 @@ npm test
 ```
 
 Deploy: `vercel deploy --prod` with env `DATABASE_URL`, `BOT_TOKEN`, `WEBHOOK_SECRET`, `APP_URL`, `BOT_USERNAME`, then `npm run setup-bot`.
+
+**Crypto coin packs** (course project: test merchant accounts, no real money). Packs can be paid with Telegram Stars or with crypto through the Parspay-style gateway (`lib/crypto.js`). A network is offered only when its merchant token is set:
+
+| Env var | Meaning |
+|---|---|
+| `PARSPAY_URL` | gateway base URL (default `https://crypt.apinewpay.com`) |
+| `PARSPAY_TRC20` / `PARSPAY_BEP20` / `PARSPAY_TRX` | merchant token per network (USDT TRC20, USDT BEP20, TRX) |
+
+Flow: `POST /api/crypto/order` calls `service/start` (price in USD, 50 Stars = 1 USD) and `ws/getconfig` (the scrambled body), and returns the wallet and QR. The app polls `GET /api/crypto/order/:id`, which makes the **server** call `service/verify`; only a verified payment credits the coins (once, under a row lock). The gateway's callback (`/crypto/callback`) only says which order to re-check. Tokens live in `.env` / Vercel env, never in the repo.
 
 ## Process
 

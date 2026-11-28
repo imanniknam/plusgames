@@ -27,6 +27,8 @@ const RLABEL = { red: '🔴 Red', black: '⚫ Black', odd: 'Odd', even: 'Even' }
 const KIND = { signup: [I.spark, 'Welcome bonus'], bonus: [I.gift, 'Daily bonus'], referral: [I.users, 'Invite reward'], welcome: [I.users, 'Invited by a friend'], rescue: [I.gift, 'Rescue coins'], purchase: [I.star, 'Coins purchased'], refund: [I.star, 'Purchase refunded'] };
 
 let screen = null, mounted = null, activeGame = null, histFilter = '', openSheet = '';
+let shopPick = null, cryptoOrder = null; // shop: the pack being bought, and the crypto order whose wallet is on screen
+const UNIT = { trc20: 'USDT', bep20: 'USDT', trx: 'TRX' };
 
 // the server works out the level (/profile: level, xp, from, to); this only turns it into a progress bar
 const level = p => ({ lv: p.level, xp: p.xp, hi: p.to, pct: Math.min(100, ((p.xp - p.from) / (p.to - p.from)) * 100) });
@@ -80,7 +82,15 @@ function nav(to) {
   const before = `${activeGame?.id}|${S.user?.bonusAt}`;
   loadState().then(() => { if (screen === to && to === 'home' && `${activeGame?.id}|${S.user.bonusAt}` !== before) RENDER.home(); }).catch(() => {});
 }
-const back = () => { haptic('impactOccurred', 'light'); nav(screen === 'top' || screen === 'invites' ? 'profile' : screen === 'shop' ? 'wallet' : 'home'); };
+const back = () => {
+  haptic('impactOccurred', 'light');
+  if (screen === 'shop' && (shopPick || cryptoOrder)) { // inside the checkout: one step back to the packs (an open crypto order stays valid)
+    if (cryptoOrder) cryptoOrder = null; else shopPick = null;
+    return RENDER.shop();
+  }
+  shopPick = cryptoOrder = null;
+  nav(screen === 'top' || screen === 'invites' ? 'profile' : screen === 'shop' ? 'wallet' : 'home');
+};
 $('#back').onclick = back;
 tg?.BackButton?.onClick(back);
 addEventListener('active-game', e => isGame(e.detail) && setTimeout(() => loadState().catch(() => {}).finally(() => go(e.detail)), 900));
@@ -115,12 +125,12 @@ async function rescue() {
   RENDER[screen]?.();
 }
 let buying = false;
-async function buyPack(el) {
+async function buyPack(el) { // Telegram Stars
   if (buying) return;
   if (!tg?.initData || !tg.isVersionAtLeast?.('6.1')) return toast('Open Plus Games in Telegram to buy coins');
   buying = true; el.classList.add('busy'); haptic('impactOccurred', 'medium');
   try {
-    const { id, link } = await api('/shop/invoice', { pack: el.dataset.pack });
+    const { id, link } = await api('/shop/invoice', { pack: shopPick });
     tg.openInvoice(link, async status => {
       buying = false; el.classList.remove('busy');
       if (status === 'failed') return toast('Payment failed. You were not charged.');
@@ -139,6 +149,46 @@ async function buyPack(el) {
     });
   } catch (e) { buying = false; el.classList.remove('busy'); toast(e.message); }
 }
+// ---- crypto: the server opens a gateway transaction and hands back the wallet to pay into; we only watch its status ----
+const safeImg = s => (/^(https:\/\/|data:image\/)/.test(s ?? '') ? s : /^[A-Za-z0-9+/=]{200,}$/.test(s ?? '') ? `data:image/png;base64,${s}` : null);
+async function payCrypto(net, el) {
+  if (buying) return;
+  buying = true; el.classList.add('busy'); haptic('impactOccurred', 'medium');
+  try {
+    cryptoOrder = await api('/crypto/order', { pack: shopPick, network: net });
+    RENDER.shop(); watchOrder(cryptoOrder.id);
+  } catch (e) { toast(e.message); }
+  buying = false; el.classList.remove('busy');
+}
+function showOrderStatus(o) {
+  const el = $('[data-pay-status]');
+  if (el) el.textContent = t(o.status === 'expired' ? 'This payment expired. Start a new one.' : 'Waiting for your payment…');
+}
+let polling = 0;
+async function checkOrder(id, manual) {
+  try {
+    const o = await api(`/crypto/order/${id}`);
+    if (cryptoOrder?.id !== id) return;
+    cryptoOrder = o;
+    if (o.status === 'paid') {
+      cryptoOrder = shopPick = null; setBalance(o.balance); haptic('notificationOccurred', 'success');
+      toast(t('+{n} coins added', { n: fmt(o.coins) })); return nav('wallet');
+    }
+    showOrderStatus(o);
+    if (manual) toast('Not received yet. It can take a few minutes.');
+  } catch (e) { if (manual) toast(e.message); }
+}
+function watchOrder(id) {
+  const run = ++polling; // a new order (or leaving the screen) ends the previous loop
+  (async function loop() {
+    for (let i = 0; i < 360; i++) { // every 5 seconds for up to 30 minutes
+      await new Promise(r => setTimeout(r, 5000));
+      if (run !== polling || screen !== 'shop' || cryptoOrder?.id !== id || cryptoOrder.status !== 'pending') return;
+      if (!document.hidden) await checkOrder(id);
+    }
+  })();
+}
+const copyText = txt => navigator.clipboard?.writeText(txt).then(() => toast('Copied')).catch(() => toast('Press and hold the address to copy'));
 function invite() {
   if (!S.config.bot) return toast('Invites are not available yet');
   const link = `https://t.me/${S.config.bot}?start=ref_${S.user.id}`;
@@ -294,8 +344,37 @@ const RENDER = {
     } catch (e) { listError(e); }
   },
 
-  // Coin packs paid with Telegram Stars
+  // Coin packs paid with Telegram Stars or crypto: packs -> how to pay -> (crypto) wallet to pay into
   shop() {
+    const pack = S.config.shop.find(p => p.id === shopPick);
+    if (pack && cryptoOrder) {
+      const o = cryptoOrder, qr = safeImg(o.qr), unit = UNIT[o.network] ?? '';
+      $('#screen').innerHTML = `
+        <div class="sec-title" style="margin-top:4px">${t('Pay with {m}', { m: o.label })}</div>
+        <div class="panel pay-box">
+          <div class="pay-sum"><b>${fmt(o.coins)}</b> ${t('coins')} · $${o.usd.toFixed(2)}</div>
+          ${qr ? `<img class="pay-qr" src="${esc(qr)}" alt="QR" width="168" height="168">` : ''}
+          ${o.amount ? `<p>${t('Send exactly {a} {u} on the {n} network.', { a: `<b class="amt">${esc(o.amount)}</b>`, u: unit, n: `<b>${esc(o.label)}</b>` })}</p>` : `<p>${t('Send ${a} on the {n} network.', { a: o.usd.toFixed(2), n: `<b>${esc(o.label)}</b>` })}</p>`}
+          <small class="muted">${t('Wallet address')}</small>
+          <div class="addr mono" data-copy="${esc(o.wallet)}">${esc(o.wallet)}</div>
+          <button type="button" class="btn2 wide" data-act="copy" data-copy="${esc(o.wallet)}">${t('Copy address')}</button>
+          <div class="pay-status"><i class="spin"></i><span data-pay-status>${t(o.status === 'expired' ? 'This payment expired. Start a new one.' : 'Waiting for your payment…')}</span></div>
+          <button type="button" class="btn-green wide" data-act="check">${t('I have paid')}</button>
+        </div>
+        <p class="note center">${t('Coins are added automatically once the payment is confirmed. Send only on the network shown above.')}</p>`;
+      return;
+    }
+    if (pack) {
+      $('#screen').innerHTML = `
+        <div class="sec-title" style="margin-top:4px">${t('Choose how to pay')}</div>
+        <div class="panel pay-box"><div class="pay-sum"><b>${fmt(pack.coins)}</b> ${t('coins')}${pack.bonus ? ` · <span class="pos">${t('+{n}% bonus', { n: fmt(pack.bonus) })}</span>` : ''}</div></div>
+        <div class="methods">
+          <button type="button" class="panel method" data-act="pay-stars">${I.star}<span>${t('Telegram Stars')}</span><b>${fmt(pack.stars)}</b></button>
+          ${S.config.crypto.map(n => `<button type="button" class="panel method" data-act="pay-crypto" data-net="${n.id}">${I.cash}<span>${esc(n.label)}</span><b>$${pack.usd.toFixed(2)}</b></button>`).join('')}
+        </div>
+        <p class="note center">${t('Coins are for playing inside Plus Games only. They cannot be withdrawn or exchanged for money.')}</p>`;
+      return;
+    }
     $('#screen').innerHTML = `
       <div class="sec-title" style="margin-top:4px">${t('Buy coins')}</div>
       <div class="packs">${S.config.shop.map((p, i) => `
@@ -328,7 +407,9 @@ $('#screen').addEventListener('click', e => {
   if (lang) { openSheet = ''; return chooseLang(lang.dataset.lang); }
   if (card) { haptic('impactOccurred', 'light'); return go(card.dataset.go); }
   const pack = e.target.closest('[data-pack]');
-  if (pack) return buyPack(pack);
+  if (pack) { haptic('impactOccurred', 'light'); shopPick = pack.dataset.pack; cryptoOrder = null; return RENDER.shop(); }
+  const addr = e.target.closest('[data-copy]');
+  if (addr && !addr.dataset.act) return copyText(addr.dataset.copy);
   if (f) { histFilter = f.dataset.filter; haptic('selectionChanged'); return RENDER.history(); }
   if (sh) { openSheet = openSheet === sh.dataset.sheet ? '' : sh.dataset.sheet; return RENDER.profile(); }
   if (!act || act.disabled) return;
@@ -336,7 +417,11 @@ $('#screen').addEventListener('click', e => {
   if (act.dataset.act === 'invite') return invite();
   if (act.dataset.act === 'rescue') { act.disabled = true; return rescue(); }
   if (act.dataset.act === 'invites') return go('invites');
-  if (act.dataset.act === 'shop') { haptic('impactOccurred', 'light'); return go('shop'); }
+  if (act.dataset.act === 'shop') { haptic('impactOccurred', 'light'); shopPick = cryptoOrder = null; return go('shop'); }
+  if (act.dataset.act === 'pay-stars') return buyPack(act);
+  if (act.dataset.act === 'pay-crypto') return payCrypto(act.dataset.net, act);
+  if (act.dataset.act === 'copy') return copyText(act.dataset.copy);
+  if (act.dataset.act === 'check') return checkOrder(cryptoOrder.id, true);
   if (act.dataset.act === 'top') return go('top');
 });
 
@@ -386,7 +471,8 @@ const seen = () => { try { return localStorage.getItem('pg_seen') === '1'; } cat
       if (!b) return;
       chooseLang(b.dataset.lang);
       try { localStorage.setItem('pg_seen', '1'); } catch {}
-      haptic('impactOccurred', 'medium'); hideSplash(); go(screen ?? 'home');
+      // first visit ends in the games lobby; only an unfinished round goes straight back to its game
+      haptic('impactOccurred', 'medium'); hideSplash(); go(activeGame && isGame(activeGame.game) ? activeGame.game : 'home');
     };
     return;
   }

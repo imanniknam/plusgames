@@ -6,7 +6,7 @@ process.env.ALLOW_DEV_AUTH = '1';
 if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; else delete process.env.DATABASE_URL;
 process.env.BOT_TOKEN = '123:TEST';
 process.env.WEBHOOK_SECRET = 'hook';
-process.env.APP_URL = 'https://example.test/index.html';
+process.env.APP_URL = 'https://example.test/index.html?game=mines'; // a leftover game= must not leak into the links
 const { default: app } = await import('../server.js');
 const { PACKS } = await import('../lib/shop.js');
 const dbq = async (sql, p) => (await (await import('../lib/db.js')).getDb()).query(sql, p);
@@ -148,7 +148,11 @@ test('bot: /start asks the language once, the pick is saved and shared with the 
   await say('فارسی');
   assert.ok(sent()[0].reply_markup.remove_keyboard);
   assert.match(sent()[1].text, /پلاس گیمز/);
-  assert.ok(sent()[1].reply_markup.inline_keyboard.flat().some(b => b.text.includes('پنالتی')));
+  const kb = sent()[1].reply_markup.inline_keyboard;
+  assert.ok(kb.flat().some(b => b.text.includes('پنالتی')));
+  assert.match(kb[0][0].text, /لابی/); // lobby first
+  assert.equal(new URL(kb[0][0].web_app.url).searchParams.getAll('game').length, 0);
+  assert.deepEqual(kb.flat().filter(b => b.text.includes('پنالتی')).map(b => new URL(b.web_app.url).searchParams.getAll('game')), [['penalty']]);
   assert.equal((await c('GET', '/state')).user.lang, 'fa');
   await say('/start'); // already chose: straight to the games, in Persian
   assert.equal(sent().length, 1); assert.match(sent()[0].text, /پلاس گیمز/);

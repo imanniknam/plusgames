@@ -9,6 +9,7 @@ import * as poop from './lib/games/poop.js';
 import * as penalty from './lib/games/penalty.js';
 import * as hilo from './lib/games/hilo.js';
 import { PACKS, checkPreCheckout, createInvoice, refundPayment, settlePayment, tgApi } from './lib/shop.js';
+import { createOrder, enabledNetworks, getOrder, onCallback, priceUsd } from './lib/crypto.js';
 
 const ALL = { mines, penalty, hilo, crash, roulette, poop };
 // Release 2-1 offers Mines, Penalty and Higher or Lower. The rest stay in the code, switched off: ENABLED_GAMES lists what is on.
@@ -145,7 +146,7 @@ api.get('/state', async (req, res) => {
       game: view(g) ?? null,
       serverNow: Date.now(),
       config: {
-        bets: BETS, bot: BOT_USERNAME ?? null, shop: PACKS, dailySteps: DAILY_STEPS.map(c => c / CENTS), rescue: RESCUE / CENTS,
+        bets: BETS, bot: BOT_USERNAME ?? null, shop: PACKS.map(p => ({ ...p, usd: priceUsd(p) })), crypto: enabledNetworks(), dailySteps: DAILY_STEPS.map(c => c / CENTS), rescue: RESCUE / CENTS,
         referral: { welcome: REF.welcome / CENTS, signup: REF.signup / CENTS, active: REF.active / CENTS, rounds: REF.rounds, days: REF.days, windowDays: REF.windowDays },
         games: Object.fromEntries(Object.entries(GAMES).map(([id, m]) => [id, m.config])),
       },
@@ -209,6 +210,17 @@ api.get('/shop/purchase/:id', async (req, res) => {
     `SELECT p.status, p.coins, u.balance FROM purchases p JOIN users u ON u.id = p.user_id WHERE p.id=$1 AND p.user_id=$2`, [Number(req.params.id), req.uid]);
   if (!p) throw new HttpError(404, 'Purchase not found');
   res.json({ status: p.status, coins: p.coins / CENTS, balance: p.balance / CENTS });
+});
+
+// Coin shop, crypto: the order shows the wallet to pay into; polling it makes the server ask the gateway, which is what credits the coins
+const originOf = req => { try { return new URL(APP_URL).origin; } catch { return `${req.protocol}://${req.get('host')}`; } };
+const clientIp = req => (req.get('x-forwarded-for')?.split(',')[0].trim() || req.socket.remoteAddress || '0.0.0.0').replace(/^::ffff:/, '');
+api.post('/crypto/order', async (req, res) => {
+  res.json(await createOrder(req.db, { uid: req.uid, packId: req.body?.pack, network: req.body?.network, ip: clientIp(req), callback: `${originOf(req)}/crypto/callback` }));
+});
+api.get('/crypto/order/:id', async (req, res) => {
+  if (!/^\d{1,15}$/.test(req.params.id)) throw new HttpError(400, 'Bad payment id');
+  res.json(await getOrder(req.db, req.uid, Number(req.params.id)));
 });
 
 // Invites tab: who joined through my link and where each reward stands
@@ -281,6 +293,14 @@ app.use('/api', api);
 app.get('/', (_req, res) => res.redirect('/index.html')); // on Vercel the function owns "/", static files live on the CDN
 app.get('/config', (_req, res) => res.json({ bot: BOT_USERNAME || null }));
 
+// The crypto gateway calls this when it sees a payment. Its content is not trusted: it only names the order, and the
+// server then asks service/verify. Always answers 200 so the gateway does not keep retrying.
+app.all('/crypto/callback', express.urlencoded({ extended: false, limit: '10kb' }), async (req, res) => {
+  const b = { ...req.query, ...req.body };
+  await getDb().then(db => onCallback(db, [b.transaction, b.tid, b.fid, b.order_id].map(v => (v == null ? v : String(v))))).catch(e => console.error('crypto callback', e));
+  res.send('ok');
+});
+
 // ---------- bot webhook ----------
 const tgSend = body => fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(4000),
@@ -290,7 +310,14 @@ const BOT_BUTTONS = {
   en: { mines: '💣 Mines', penalty: '⚽ Penalty', hilo: '🃏 Higher or Lower', crash: '🚀 Crash', roulette: '🎡 Roulette', poop: '💩 Poop' },
   fa: { mines: '💣 ماینز', penalty: '⚽ پنالتی', hilo: '🃏 بالاتر یا پایین‌تر', crash: '🚀 کرش', roulette: '🎡 رولت', poop: '💩 پوپ' },
 };
-const appLink = game => `${APP_URL}${game ? `${APP_URL.includes('?') ? '&' : '?'}game=${game}` : ''}`;
+// No game = the lobby. A game= already in APP_URL (left over from the Mines-only days) would send every button,
+// the lobby included, straight into that game, so it is always replaced.
+const appLink = game => {
+  const u = new URL(APP_URL);
+  u.searchParams.delete('game');
+  if (game) u.searchParams.set('game', game);
+  return u.href;
+};
 
 // Bot texts. The language picker is a reply keyboard (plain text messages), so no callback_query updates are needed.
 const PICK = { 'فارسی': 'fa', 'English': 'en' };
@@ -302,7 +329,7 @@ const BOT_TEXT = {
     welcomeMines: '💣 Mines — open safe tiles, dodge the bombs, cash out any time.\n\nYou start with 1,000 free coins.',
     lobby: '🏠 Open lobby',
     paid: 'Payment received. Your coins are in your wallet.',
-    terms: 'Coin packs are digital goods paid with Telegram Stars and delivered to your wallet right away. Coins are only for playing inside Plus Games and cannot be withdrawn, sold or exchanged for money. If a purchase is refunded, its coins are removed from your wallet.',
+    terms: 'Coin packs are digital goods paid with Telegram Stars or crypto and delivered to your wallet right away. Coins are only for playing inside Plus Games and cannot be withdrawn, sold or exchanged for money. If a purchase is refunded, its coins are removed from your wallet.',
     support: c => `Payment problem? Contact ${c} with the receipt from your Telegram payment.`,
     noSupport: 'Payment support is not available yet. Please keep the receipt from your Telegram payment.',
   },
@@ -312,7 +339,7 @@ const BOT_TEXT = {
     welcomeMines: '💣 ماینز — خانه‌های امن را باز کنید، از بمب‌ها دوری کنید و هر وقت خواستید برداشت کنید.\n\nبا ۱٬۰۰۰ سکه‌ی رایگان شروع می‌کنید.',
     lobby: '🏠 ورود به لابی',
     paid: 'پرداخت انجام شد. سکه‌ها در کیف پول شما هستند.',
-    terms: 'بسته‌های سکه کالای دیجیتال هستند که با Telegram Stars پرداخت می‌شوند و بلافاصله به کیف پول شما اضافه می‌شوند. سکه‌ها فقط برای بازی در پلاس گیمز هستند و قابل برداشت، فروش یا تبدیل به پول نیستند. اگر خریدی بازپرداخت شود، سکه‌های آن از کیف پول شما کم می‌شود.',
+    terms: 'بسته‌های سکه کالای دیجیتال هستند که با Telegram Stars یا ارز دیجیتال پرداخت می‌شوند و بلافاصله به کیف پول شما اضافه می‌شوند. سکه‌ها فقط برای بازی در پلاس گیمز هستند و قابل برداشت، فروش یا تبدیل به پول نیستند. اگر خریدی بازپرداخت شود، سکه‌های آن از کیف پول شما کم می‌شود.',
     support: c => `مشکل پرداخت دارید؟ با رسید پرداخت تلگرام به ${c} پیام دهید.`,
     noSupport: 'پشتیبانی پرداخت هنوز فعال نیست. لطفاً رسید پرداخت تلگرام را نگه دارید.',
   },
@@ -327,9 +354,9 @@ function sendWelcome(chat_id, lang) {
   return tgSend({
     chat_id,
     text: ENABLED.join() === 'mines' ? T.welcomeMines : T.welcome(ENABLED.length),
-    reply_markup: { inline_keyboard: [
-      ...Array.from({ length: Math.ceil(buttons.length / 2) }, (_, i) => buttons.slice(i * 2, i * 2 + 2)),
+    reply_markup: { inline_keyboard: [ // the lobby comes first: it is the main way in
       ...(ENABLED.length > 1 ? [[{ text: T.lobby, web_app: { url: appLink() } }]] : []),
+      ...Array.from({ length: Math.ceil(buttons.length / 2) }, (_, i) => buttons.slice(i * 2, i * 2 + 2)),
     ] },
   });
 }

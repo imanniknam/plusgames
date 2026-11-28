@@ -765,6 +765,21 @@ body.in-game .pkboard.ps { flex: 1 0 auto; height: auto; min-height: 250px; marg
 .pack .price .ic { width: 16px; height: 16px; }
 .pack.busy { opacity: .6; pointer-events: none; }
 
+/* checkout: how to pay, and the crypto wallet screen */
+.pay-box { display: grid; gap: 10px; justify-items: center; padding: 16px 14px; margin-bottom: 12px; text-align: center; border: 1.5px solid var(--edge-c); }
+.pay-box p { margin: 0; color: var(--text2); font-size: 13px; }
+.pay-sum { font-size: 14px; color: var(--text2); } .pay-sum b { font: 400 26px var(--display); color: var(--text); }
+.pay-qr { border-radius: 12px; background: #fff; padding: 6px; }
+.amt { color: #4ade80; font-size: 16px; user-select: text; }
+.addr { width: 100%; padding: 10px; border-radius: 12px; background: rgba(6,6,22,.7); border: 1px dashed #3b3b82; user-select: all; cursor: copy; font-size: 12px; direction: ltr; }
+.pay-box .wide { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pay-status { display: flex; align-items: center; gap: 8px; color: var(--text2); font-size: 13px; }
+.pay-status .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: var(--cyan, #22d3ee); animation: spin .8s linear infinite; }
+.methods { display: grid; gap: 10px; }
+.method { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; border: 1.5px solid var(--edge-c); font-weight: 700; font-size: 15px; text-align: start; }
+.method > span { flex: 1; } .method b { font-weight: 800; color: #fde68a; }
+.method.busy { opacity: .6; pointer-events: none; }
+
 /* ---------- Persian (right to left) ---------- */
 [dir=rtl] body { line-height: 1.6; }
 /* game boards, multipliers and hashes keep their left-to-right geometry */
