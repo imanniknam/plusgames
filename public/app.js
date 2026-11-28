@@ -371,8 +371,7 @@ const RENDER = {
         <div class="methods">
           <button type="button" class="panel method" data-act="pay-stars">${I.star}<span>${t('Telegram Stars')}</span><b>${fmt(pack.stars)}</b></button>
           ${S.config.crypto.map(n => `<button type="button" class="panel method" data-act="pay-crypto" data-net="${n.id}">${I.cash}<span>${esc(n.label)}</span><b>$${pack.usd.toFixed(2)}</b></button>`).join('')}
-        </div>
-        <p class="note center">${t('Coins are for playing inside Plus Games only. They cannot be withdrawn or exchanged for money.')}</p>`;
+        </div>`;
       return;
     }
     $('#screen').innerHTML = `
@@ -384,8 +383,7 @@ const RENDER = {
           <b>${fmt(p.coins)}</b><small>${t('coins')}</small>
           ${p.bonus ? `<span class="bonus">${t('+{n}% bonus', { n: fmt(p.bonus) })}</span>` : '<span class="bonus muted">&nbsp;</span>'}
           <span class="price">${I.star}${fmt(p.stars)}</span>
-        </button>`).join('')}</div>
-      <p class="note center">${t('Coins are for playing inside Plus Games only. They cannot be withdrawn or exchanged for money.')}</p>`;
+        </button>`).join('')}</div>`;
   },
 
   async top() {

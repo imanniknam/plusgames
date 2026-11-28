@@ -58,7 +58,6 @@ const FA = {
   'Rescue coins': 'سکه‌ی نجات', 'Coins purchased': 'خرید سکه', 'Purchase refunded': 'برگشت خرید',
   win: 'برد', bet: 'شرط', 'bet lowered': 'کاهش شرط', 'bal {n}': 'موجودی {n}', Game: 'بازی',
   coins: 'سکه', '+{n}% bonus': '+{n}٪ هدیه', Popular: 'محبوب', 'Best value': 'بهترین ارزش',
-  'Coins are for playing inside Plus Games only. They cannot be withdrawn or exchanged for money.': 'سکه‌ها فقط برای بازی داخل پلاس گیمز هستند و قابل برداشت یا تبدیل به پول نیستند.',
   'Open Plus Games in Telegram to buy coins': 'برای خرید سکه، پلاس گیمز را داخل تلگرام باز کن',
   'Payment failed. You were not charged.': 'پرداخت ناموفق بود. مبلغی کسر نشد.',
   'Payment received. Adding your coins…': 'پرداخت انجام شد. در حال افزودن سکه‌ها…',
