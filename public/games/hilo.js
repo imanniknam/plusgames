@@ -38,8 +38,8 @@ export default function mount(root, { initial, refresh, resync }) {
 
   function panel(active) {
     if (g && !active) return g.won
-      ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now">+${fmt(g.net)}</span></div><div class="mx-next"><small>${t('Right guesses')}</small><b>${g.correct}</b></div></div>`
-      : `<div class="mx lost">${I.close}<div><small>${t('Wrong guess')}</small><span class="mx-now">−${fmt(g.bet)}</span></div><div class="mx-next"><small>${t('Right guesses')}</small><b>${g.correct}</b></div></div>`;
+      ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now" dir="ltr">+${fmt(g.net)}</span></div><div class="mx-next"><small>${t('Right guesses')}</small><b>${g.correct}</b></div></div>`
+      : `<div class="mx lost">${I.close}<div><small>${t('Wrong guess')}</small><span class="mx-now" dir="ltr">−${fmt(g.bet)}</span></div><div class="mx-next"><small>${t('Right guesses')}</small><b>${g.correct}</b></div></div>`;
     return `<div class="mx">${I.gauge}<div><small>${t('Current multiplier')}</small><span class="mx-now">${x2(active ? g.current : 1)}</span></div>
       <div class="mx-next"><small>${t('Guesses')}</small><b>${active ? g.guesses : 0}/${cfg.maxGuesses}</b></div></div>`;
   }

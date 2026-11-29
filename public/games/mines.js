@@ -15,8 +15,8 @@ export default function mount(root, { initial, refresh, resync }) {
   function panel(active) {
     const k = g?.revealed.length ?? 0;
     if (g && !active) return g.won
-      ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now">+${fmt(g.net)}</span></div><div class="mx-next"><small>${t('Cashed at')}</small><b>${x2(g.multiplier)}</b></div></div>`
-      : `<div class="mx lost"><span class="mini big">${BOMB}</span><div><small>${t('Boom!')}</small><span class="mx-now">−${fmt(g.bet)}</span></div><div class="mx-next"><small>${t('Safe tiles')}</small><b>${g.safe}/${SAFE}</b></div></div>`;
+      ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now" dir="ltr">+${fmt(g.net)}</span></div><div class="mx-next"><small>${t('Cashed at')}</small><b>${x2(g.multiplier)}</b></div></div>`
+      : `<div class="mx lost"><span class="mini big">${BOMB}</span><div><small>${t('Boom!')}</small><span class="mx-now" dir="ltr">−${fmt(g.bet)}</span></div><div class="mx-next"><small>${t('Safe tiles')}</small><b>${g.safe}/${SAFE}</b></div></div>`;
     const now = active && k ? g.multiplier : 1, next = active ? g.next : cfg.ladder[0];
     return `<div class="mx">${I.gauge}<div><small>${t('Current multiplier')}</small><span class="mx-now">${x2(now)}</span></div>
       <div class="mx-next"><small>${t('Next pick')}</small><b>${next ? x2(next) : '—'}</b></div></div>`;
