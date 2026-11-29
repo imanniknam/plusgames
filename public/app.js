@@ -105,6 +105,15 @@ $('#plus').onclick = () => S.user && go('wallet');
 // ---------- shared bits ----------
 const bonusLeft = () => S.user.bonusAt - Date.now();
 const bonusLabel = () => { const l = bonusLeft(); return l <= 0 ? ltr(`+${fmt(S.user.bonusNext)}`) : t('{h}h {m}m', { h: fmt(Math.floor(l / 3.6e6)), m: fmt(Math.floor(l % 3.6e6 / 6e4)) }); };
+// avatar ringed by level progress, with the level number on a gold badge; filled in once /profile answers
+const avatar = () => `<span class="ava" data-ava><span class="avatar">${esc((S.user.name || 'P')[0].toUpperCase())}</span><span class="lv-badge" data-lvn>…</span></span>`;
+function showLevel(L) {
+  document.querySelectorAll('[data-ava]').forEach(el => {
+    el.style.setProperty('--xp', L.pct + '%');
+    el.querySelector('[data-lvn]').textContent = fmt(L.lv);
+    el.setAttribute('aria-label', t('Level {n}', { n: fmt(L.lv) }));
+  });
+}
 const signed = n => ltr(`${n >= 0 ? '+' : '−'}${fmt(Math.abs(n))}`);
 
 async function claimBonus() {
@@ -229,9 +238,9 @@ const RENDER = {
   home() {
     const h = new Date().getHours(), greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     $('#screen').innerHTML = `
-      <div class="hello panel"><span class="avatar">${esc((S.user.name || 'P')[0].toUpperCase())}</span>
+      <div class="hello panel">${avatar()}
         <div><small>${t(greet)}${LANG === 'fa' ? '' : ','}</small><b><bdi>${esc(S.user.name || t('Player'))}</bdi>${LANG === 'fa' ? '' : '!'}</b></div>
-        <div class="lvl" data-lvl>${t('Lv. {n}', { n: '…' })}<i></i></div></div>
+        <div class="lvl" data-lvl><b>&nbsp;</b><small>&nbsp;</small></div></div>
       ${S.user.rescue?.available ? `<div class="promo rescue"><div><small>${t('Out of coins?')}</small><b>${t("Here's {n}<br>to keep playing", { n: fmt(S.config.rescue) })}</b>
           <button type="button" class="claim" data-act="rescue">${t('Get +{n}', { n: fmt(S.config.rescue) })}</button></div><span class="promo-art">${I.spark}</span></div>` : ''}
       <div class="promo daily">
@@ -262,7 +271,8 @@ const RENDER = {
     $('.how-fair').ontoggle = e => { fairOpen = e.target.open; if (fairOpen) e.target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
     api('/profile').then(p => {
       const L = level(p), el = $('[data-lvl]');
-      if (el) { el.innerHTML = `${t('Lv. {n}', { n: fmt(L.lv) })}<i></i>`; el.style.setProperty('--p', L.pct + '%'); }
+      showLevel(L);
+      if (el) el.innerHTML = `<b>${t('Level {n}', { n: fmt(L.lv) })}</b><small>${t('{x} to level {n}', { x: ltr(`${fmt(L.hi - L.xp)} XP`), n: fmt(L.lv + 1) })}</small>`;
     }).catch(() => {});
   },
 
@@ -311,9 +321,9 @@ const RENDER = {
       ${openSheet === k ? `<div class="panel sheet" style="padding:4px 14px">${sheet[k]}</div>` : ''}`;
     $('#screen').innerHTML = `
       <div class="sec-title" style="margin-top:4px">${t('Profile')}</div>
-      <div class="player panel neon"><span class="avatar">${esc((S.user.name || 'P')[0].toUpperCase())}</span>
+      <div class="player panel neon">${avatar()}
         <div class="info"><b><bdi>${esc(S.user.name || t('Player'))}</bdi></b><small><bdi dir="ltr">ID ${S.user.id}</bdi></small>
-          <div data-xp><span class="lv">${t('Lv. {n}', { n: '…' })}</span><div class="xpbar"><i style="width:0"></i></div></div></div></div>
+          <div data-xp><div class="xpbar"><i style="width:0"></i></div><small>&nbsp;</small></div></div></div>
       <div class="stats" data-stats>${['Rounds', 'Win rate', 'Net', 'Best'].map(l => `<div class="panel"><b>…</b><small>${t(l)}</small></div>`).join('')}</div>
       <div class="menu">
         <button type="button" class="panel" data-act="top"><span>${I.trophy}</span>${t('Leaderboard')}<span>${I.chevron}</span></button>
@@ -324,7 +334,8 @@ const RENDER = {
       </div>`;
     try {
       const p = await api('/profile'), L = level(p);
-      $('[data-xp]').innerHTML = `<span class="lv">${t('Lv. {n}', { n: fmt(L.lv) })}</span><div class="xpbar"><i style="width:${L.pct}%"></i></div><small><bdi dir="ltr">${fmt(L.xp)} / ${fmt(L.hi)} XP</bdi></small>`;
+      showLevel(L);
+      $('[data-xp]').innerHTML = `<div class="xpbar"><i style="width:${L.pct}%"></i></div><small>${t('Level {n}', { n: fmt(L.lv) })} · <bdi dir="ltr">${fmt(L.xp)} / ${fmt(L.hi)} XP</bdi></small>`;
       $('[data-stats]').innerHTML = [
         [fmt(p.rounds), 'Rounds'], [p.rounds ? fmt(Math.round((p.wins / p.rounds) * 100)) + '%' : '—', 'Win rate'],
         [`<span class="${p.net >= 0 ? 'pos' : 'neg'}">${signed(p.net)}</span>`, 'Net'], [p.best ? p.best.toFixed(2) + 'x' : '—', 'Best'],
