@@ -68,7 +68,7 @@ const FA = {
   'Next in {t}': 'جایزه بعدی: {t}', 'Claim +{n}': 'بگیر +{n}', '{h}h {m}m': '{h} ساعت و {m} دقیقه',
   Leaderboard: 'رتبه‌بندی', 'Featured Games': 'بازی‌ها',
   'Round in play': 'دور نیمه‌کاره', Resume: 'ادامه', 'Play now': 'شروع',
-  'Every round is provably fair.': 'نتیجه هر دور از قبل قفل شده و قابل بررسی است.', 'Lv. {n}': 'سطح {n}',
+  'Every round is provably fair.': 'نتیجه هر دور از قبل قفل شده و قابل بررسی است.', 'Lv. {n}': 'سطح {n}', 'Level {n}': 'سطح {n}', '{x} to level {n}': '{x} تا سطح {n}',
 
   // wallet + shop
   'Your balance': 'موجودی', 'Daily {t}': 'جایزه روزانه {t}', 'Out of coins? Get +{n}': 'سکه‌ات تمام شد؟ بگیر +{n}',
