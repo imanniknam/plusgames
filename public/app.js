@@ -6,17 +6,17 @@ import { LANG, LANGS, guessLang, ltr, setLang, t } from './i18n.js';
 
 // names and texts are English keys; t() shows them in the player's language
 const ALL_GAMES = {
-  mines: { mount: mines, icon: GEM, name: 'Mines', title: 'Mines', sub: 'Find safe tiles. Avoid the mines.', tag: 'Risk & Strategy', max: '20.08x',
+  mines: { mount: mines, icon: GEM, name: 'Mines', title: 'Mines', sub: 'Find safe tiles. Avoid the mines.', tag: 'Risk & Strategy',
     help: 'Mines — 3×3 board, 2 bombs. Each safe tile raises the multiplier; cash out any time.' },
-  penalty: { load: () => import('./games/penalty.js'), icon: '⚽', name: 'Penalty', title: 'Penalty', sub: 'Pick a corner. Beat the keeper.', tag: 'Football', max: '2.01x',
+  penalty: { load: () => import('./games/penalty.js'), icon: '⚽', name: 'Penalty', title: 'Penalty', sub: 'Pick a corner. Beat the keeper.', tag: 'Football',
     help: 'Penalty — up to 5 shots; the keeper saves 1 corner in 5. Each goal raises the multiplier; cash out any time.' },
-  hilo: { load: () => import('./games/hilo.js'), icon: '🃏', name: 'Higher or Lower', title: 'Higher or Lower', sub: 'Will the next card be higher or lower?', tag: 'Cards', max: '10k coins',
+  hilo: { load: () => import('./games/hilo.js'), icon: '🃏', name: 'Higher or Lower', title: 'Higher or Lower', sub: 'Will the next card be higher or lower?', tag: 'Cards',
     help: 'Higher or Lower — guess the next card; a same rank wins both ways. Each right guess multiplies; cash out any time.' },
-  crash: { load: () => import('./games/crash.js'), icon: '🚀', name: 'Crash', title: 'Crash', sub: 'Cash out before it blows!', tag: 'High Multiplier', max: '1000x',
+  crash: { load: () => import('./games/crash.js'), icon: '🚀', name: 'Crash', title: 'Crash', sub: 'Cash out before it blows!', tag: 'High Multiplier',
     help: 'Crash — the multiplier climbs from 1.00x. Cash out before it crashes, or set auto cash-out.' },
-  roulette: { load: () => import('./games/roulette.js'), icon: '🎡', name: 'Roulette', title: 'European Roulette', sub: 'Place your bet and spin the wheel.', tag: 'Classic & Elegant', max: '36x',
+  roulette: { load: () => import('./games/roulette.js'), icon: '🎡', name: 'Roulette', title: 'European Roulette', sub: 'Place your bet and spin the wheel.', tag: 'Classic & Elegant',
     help: 'Roulette — red/black or odd/even pay 2x, a single number pays 36x. Zero loses outside bets.' },
-  poop: { load: () => import('./games/poop.js'), icon: '💩', name: 'Poop', title: 'Poop', sub: 'The luckiest little poop!', tag: 'Fun & Crazy', max: '30.40x',
+  poop: { load: () => import('./games/poop.js'), icon: '💩', name: 'Poop', title: 'Poop', sub: 'The luckiest little poop!', tag: 'Fun & Crazy',
     help: 'Poop — pick 💩 or 😂, 50/50 per stage, up to 5 stages (30.40x).' },
 };
 // Switched-off games are only downloaded if the server turns them back on.
@@ -246,7 +246,7 @@ const RENDER = {
       <div class="sec-title">${t('Featured Games')}</div>
       <div class="cards ${Object.keys(GAMES).length === 1 ? 'solo' : ''}">${Object.entries(GAMES).map(([id, m]) => `
         <button type="button" class="card c-${id}" data-go="${id}">
-          <span class="max">${t('up to {m}', { m: t(m.max) })}</span>${activeGame?.game === id ? `<span class="badge">${t('Round in play')}</span>` : ''}
+          ${activeGame?.game === id ? `<span class="badge">${t('Round in play')}</span>` : ''}
           <div class="art">${m.icon}</div><div class="txt"><b>${t(m.name)}</b><small>${t(m.tag)}</small></div>
           <span class="go">${I.play}${t(activeGame?.game === id ? 'Resume' : 'Play now')}</span>
         </button>`).join('')}</div>
