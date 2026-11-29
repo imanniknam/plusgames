@@ -2,7 +2,7 @@ import { $, COIN, S, ago, api, esc, fmt, haptic, initData, setBalance, tg, toast
 import mines from './games/mines.js';
 import * as fx from './fx.js';
 import { GEM, I } from './icons.js';
-import { LANG, LANGS, guessLang, setLang, t } from './i18n.js';
+import { LANG, LANGS, guessLang, ltr, setLang, t } from './i18n.js';
 
 // names and texts are English keys; t() shows them in the player's language
 const ALL_GAMES = {
@@ -26,7 +26,7 @@ const isGame = k => typeof k === 'string' && Object.hasOwn(GAMES, k);
 const RLABEL = { red: '🔴 Red', black: '⚫ Black', odd: 'Odd', even: 'Even' };
 const KIND = { signup: [I.spark, 'Welcome bonus'], bonus: [I.gift, 'Daily bonus'], referral: [I.users, 'Invite reward'], welcome: [I.users, 'Invited by a friend'], rescue: [I.gift, 'Rescue coins'], purchase: [I.cash, 'Coins purchased'], refund: [I.cash, 'Purchase refunded'] };
 
-let screen = null, mounted = null, activeGame = null, histFilter = '', openSheet = '';
+let screen = null, mounted = null, activeGame = null, histFilter = '', openSheet = '', fairOpen = false;
 let shopPick = null, shopMethod = null, cryptoOrder = null; // shop: the pack being bought, the payment method opened ('stars' or a crypto network), and the crypto order whose wallet is on screen
 const UNIT = { trc20: 'USDT', bep20: 'USDT', trx: 'TRX' };
 
@@ -104,9 +104,8 @@ $('#plus').onclick = () => S.user && go('wallet');
 
 // ---------- shared bits ----------
 const bonusLeft = () => S.user.bonusAt - Date.now();
-const bonusLabel = () => { const l = bonusLeft(); return l <= 0 ? `+${fmt(S.user.bonusNext)}` : t('{h}h {m}m', { h: fmt(Math.floor(l / 3.6e6)), m: fmt(Math.floor(l % 3.6e6 / 6e4)) }); };
-const inviteReward = () => S.config.referral.signup + S.config.referral.active;
-const signed = n => `${n >= 0 ? '+' : '−'}${fmt(Math.abs(n))}`;
+const bonusLabel = () => { const l = bonusLeft(); return l <= 0 ? ltr(`+${fmt(S.user.bonusNext)}`) : t('{h}h {m}m', { h: fmt(Math.floor(l / 3.6e6)), m: fmt(Math.floor(l % 3.6e6 / 6e4)) }); };
+const signed = n => ltr(`${n >= 0 ? '+' : '−'}${fmt(Math.abs(n))}`);
 
 async function claimBonus() {
   try {
@@ -231,7 +230,7 @@ const RENDER = {
     const h = new Date().getHours(), greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     $('#screen').innerHTML = `
       <div class="hello panel"><span class="avatar">${esc((S.user.name || 'P')[0].toUpperCase())}</span>
-        <div><small>${t(greet)}${LANG === 'fa' ? '' : ','}</small><b>${esc(S.user.name || t('Player'))}!</b></div>
+        <div><small>${t(greet)}${LANG === 'fa' ? '' : ','}</small><b><bdi>${esc(S.user.name || t('Player'))}</bdi>${LANG === 'fa' ? '' : '!'}</b></div>
         <div class="lvl" data-lvl>${t('Lv. {n}', { n: '…' })}<i></i></div></div>
       ${S.user.rescue?.available ? `<div class="promo rescue"><div><small>${t('Out of coins?')}</small><b>${t("Here's {n}<br>to keep playing", { n: fmt(S.config.rescue) })}</b>
           <button type="button" class="claim" data-act="rescue">${t('Get +{n}', { n: fmt(S.config.rescue) })}</button></div><span class="promo-art">${I.spark}</span></div>` : ''}
@@ -242,7 +241,6 @@ const RENDER = {
         <span class="promo-art">${I.gift}</span>
       </div>
       <div class="quick">
-        <button type="button" class="panel" data-act="invite">${I.users}<span>${t('Invite <b>+{n}</b>', { n: fmt(inviteReward()) })}</span></button>
         <button type="button" class="panel" data-act="top">${I.trophy}<span>${t('Leaderboard')}</span></button>
       </div>
       <div class="sec-title">${t('Featured Games')}</div>
@@ -252,7 +250,16 @@ const RENDER = {
           <div class="art">${m.icon}</div><div class="txt"><b>${t(m.name)}</b><small>${t(m.tag)}</small></div>
           <span class="go">${I.play}${t(activeGame?.game === id ? 'Resume' : 'Play now')}</span>
         </button>`).join('')}</div>
-      <p class="foot">${t('Every round is provably fair.')}</p>`;
+      <details class="how-fair" ${fairOpen ? 'open' : ''}>
+        <summary>${I.shield}<span>${t('Every round is provably fair.')} <u>${t('How is it fair?')}</u></span></summary>
+        <div class="panel"><ol>
+          <li>${t('The game picks a secret code (seed) for the round <b>before</b> you make any move. The mine places, keeper dives and cards all come from that code.')}</li>
+          <li>${t('You are shown the code’s fingerprint (a SHA-256 hash) right away. It does not reveal the code, but changing even one letter of the code would change the fingerprint completely.')}</li>
+          <li>${t('When the round ends, the code itself is shown. So the result could not have been changed after you started playing.')}</li>
+        </ol><p>${t('To check it: after a round, open the shield button under the game and tap <b>Verify last round</b>. Your phone makes the fingerprint and the result again from the code and compares them.')}</p><p class="muted">${t('Fair means the result is not tampered with. It does not mean winning and losing are equal: the multipliers include the game’s share, which grows with every step.')}</p></div>
+      </details>`;
+    // home re-renders on its own every minute: remember whether the explanation is open
+    $('.how-fair').ontoggle = e => { fairOpen = e.target.open; if (fairOpen) e.target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
     api('/profile').then(p => {
       const L = level(p), el = $('[data-lvl]');
       if (el) { el.innerHTML = `${t('Lv. {n}', { n: fmt(L.lv) })}<i></i>`; el.style.setProperty('--p', L.pct + '%'); }
@@ -266,7 +273,6 @@ const RENDER = {
         <div class="big">${COIN}<span>${fmt(S.user.balance)}</span></div>
         <div class="acts">
           <button type="button" class="btn-green" data-act="bonus" ${bonusLeft() > 0 ? 'disabled' : ''}>${I.gift}${t('Daily {t}', { t: bonusLabel() })}</button>
-          <button type="button" class="btn2" data-act="invite">${I.users}${t('Invite +{n}', { n: fmt(inviteReward()) })}</button>
         </div>
         ${S.user.rescue?.available ? `<button type="button" class="btn-green wide" data-act="rescue">${I.spark}${t('Out of coins? Get +{n}', { n: fmt(S.config.rescue) })}</button>` : ''}
         <button type="button" class="play buy" data-act="shop">${I.cash}${t('Buy coins')}</button></div>
@@ -306,7 +312,7 @@ const RENDER = {
     $('#screen').innerHTML = `
       <div class="sec-title" style="margin-top:4px">${t('Profile')}</div>
       <div class="player panel neon"><span class="avatar">${esc((S.user.name || 'P')[0].toUpperCase())}</span>
-        <div class="info"><b>${esc(S.user.name || t('Player'))}</b><small>ID ${S.user.id}</small>
+        <div class="info"><b><bdi>${esc(S.user.name || t('Player'))}</bdi></b><small><bdi dir="ltr">ID ${S.user.id}</bdi></small>
           <div data-xp><span class="lv">${t('Lv. {n}', { n: '…' })}</span><div class="xpbar"><i style="width:0"></i></div></div></div></div>
       <div class="stats" data-stats>${['Rounds', 'Win rate', 'Net', 'Best'].map(l => `<div class="panel"><b>…</b><small>${t(l)}</small></div>`).join('')}</div>
       <div class="menu">
@@ -318,7 +324,7 @@ const RENDER = {
       </div>`;
     try {
       const p = await api('/profile'), L = level(p);
-      $('[data-xp]').innerHTML = `<span class="lv">${t('Lv. {n}', { n: fmt(L.lv) })}</span><div class="xpbar"><i style="width:${L.pct}%"></i></div><small>${fmt(L.xp)} / ${fmt(L.hi)} XP</small>`;
+      $('[data-xp]').innerHTML = `<span class="lv">${t('Lv. {n}', { n: fmt(L.lv) })}</span><div class="xpbar"><i style="width:${L.pct}%"></i></div><small><bdi dir="ltr">${fmt(L.xp)} / ${fmt(L.hi)} XP</bdi></small>`;
       $('[data-stats]').innerHTML = [
         [fmt(p.rounds), 'Rounds'], [p.rounds ? fmt(Math.round((p.wins / p.rounds) * 100)) + '%' : '—', 'Win rate'],
         [`<span class="${p.net >= 0 ? 'pos' : 'neg'}">${signed(p.net)}</span>`, 'Net'], [p.best ? p.best.toFixed(2) + 'x' : '—', 'Best'],
@@ -487,7 +493,7 @@ const seen = () => { try { return localStorage.getItem('pg_seen') === '1'; } cat
   });
   // first visit, or no language chosen yet: the splash asks for the language, then doubles as a welcome screen
   if (!S.user.lang) {
-    $('#splashAct').innerHTML = `<p class="lang-q">Choose your language<br>زبان خود را انتخاب کنید</p><div class="lang-row">${langButtons()}</div>`;
+    $('#splashAct').innerHTML = `<p class="lang-q">Choose your language<br>زبانت را انتخاب کن</p><div class="lang-row">${langButtons()}</div>`;
     $('#splashAct').onclick = e => {
       const b = e.target.closest('[data-lang]');
       if (!b) return;

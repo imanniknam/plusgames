@@ -188,7 +188,7 @@ test('hilo: right guesses multiply, wrong guess loses, skips limited, future car
 test('hilo: payout capped at 10,000 coins and auto cashed', async () => {
   const c = client();
   const g = (await c('POST', '/hilo/bet', { bet: 100 })).game;
-  await dbq(`UPDATE games SET mult_x100 = 9990 WHERE id=$1`, [g.id]); // pretend a long winning run
+  await dbq(`UPDATE games SET mult_x100 = 9999 WHERE id=$1`, [g.id]); // pretend a long winning run: any right guess now reaches the cap
   const { rows: [row] } = await dbq(`SELECT seed FROM games WHERE id=$1`, [g.id]);
   const o = hilo.options(g.cards[0].rank), next = hilo.card(row.seed, 1).rank;
   const pick = o.hi.wins(next) ? 'hi' : 'lo';

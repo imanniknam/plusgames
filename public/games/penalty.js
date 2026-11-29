@@ -65,8 +65,8 @@ export default function mount(root, { initial, refresh, resync }) {
 
   function panel(active) {
     if (g && !active) return g.won
-      ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now">+${fmt(g.net)}</span></div><div class="mx-next"><small>${t('Goals')}</small><b>${g.goals}/${N}</b></div></div>`
-      : `<div class="mx lost">${I.shield}<div><small>${t('Saved')}</small><span class="mx-now">−${fmt(g.bet)}</span></div><div class="mx-next"><small>${t('Goals')}</small><b>${g.goals}/${N}</b></div></div>`;
+      ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now" dir="ltr">+${fmt(g.net)}</span></div><div class="mx-next"><small>${t('Goals')}</small><b>${g.goals}/${N}</b></div></div>`
+      : `<div class="mx lost">${I.shield}<div><small>${t('Saved')}</small><span class="mx-now" dir="ltr">−${fmt(g.bet)}</span></div><div class="mx-next"><small>${t('Goals')}</small><b>${g.goals}/${N}</b></div></div>`;
     const k = active ? g.goals : 0;
     return `<div class="mx">${I.gauge}<div><small>${t('Current multiplier')}</small><span class="mx-now">${x2(k ? g.multiplier : 1)}</span></div>
       <div class="mx-next"><small>${t('Next goal')}</small><b>${x2(active ? g.next : cfg.ladder[0])}</b></div></div>`;

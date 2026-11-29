@@ -13,55 +13,75 @@ export function setLang(l) {
 // the language to show before the player has picked one: Telegram's app language
 export const guessLang = code => (/^fa\b/i.test(code ?? '') ? 'fa' : 'en');
 
+// keeps a signed number such as +500 in that order inside right-to-left text (invisible Unicode isolate marks)
+export const ltr = s => `⁦${s}⁩`;
+
 export function t(s, vars) {
   let r = (LANG === 'fa' && FA[s]) || s;
+  if (LANG === 'fa') r = r.replace(/\+\{\w+\}[%٪]?/g, m => ltr(m));
   if (vars) r = r.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   return r;
 }
 
 const FA = {
+  // Voice: friendly and short, always «تو», never «شما». A round is «دور», cashing out is «دریافت» (coins never leave the app).
+  // No «‌ی» after a final «ه» (جایزه روزانه, not جایزه‌ی روزانه). Digits stay Latin, like balances and multipliers.
+
+  // how fairness works (home screen)
+  'How is it fair?': 'چطور مطمئن باشم منصفانه است؟',
+  'The game picks a secret code (seed) for the round <b>before</b> you make any move. The mine places, keeper dives and cards all come from that code.':
+    'هر دور <b>قبل از</b> اولین حرکتت یک کد مخفی (seed) می‌گیرد. جای مین‌ها، شیرجه‌های دروازه‌بان و کارت‌ها همه از همین کد درمی‌آیند.',
+  'You are shown the code’s fingerprint (a SHA-256 hash) right away. It does not reveal the code, but changing even one letter of the code would change the fingerprint completely.':
+    'از همان اول اثر انگشت این کد (هش SHA-256) را نشانت می‌دهیم. از روی آن نمی‌شود به کد رسید، اما اگر حتی یک حرف کد عوض شود، اثر انگشت کاملاً فرق می‌کند.',
+  'When the round ends, the code itself is shown. So the result could not have been changed after you started playing.':
+    'آخر دور خود کد را هم می‌بینی. پس مطمئنی که نتیجه بعد از شروع بازی دست نخورده است.',
+  'To check it: after a round, open the shield button under the game and tap <b>Verify last round</b>. Your phone makes the fingerprint and the result again from the code and compares them.':
+    'برای بررسی، بعد از هر دور دکمه سپر زیر بازی را بزن و <b>بررسی دور قبل</b> را انتخاب کن. گوشی‌ات اثر انگشت و نتیجه را از روی کد دوباره می‌سازد و با هم مقایسه می‌کند.',
+  'Fair means the result is not tampered with. It does not mean winning and losing are equal: the multipliers include the game’s share, which grows with every step.':
+    'منصفانه یعنی کسی در نتیجه دست نمی‌برد، نه اینکه شانس برد و باخت برابر باشد. سهم بازی داخل ضریب‌ها حساب شده و با هر مرحله بیشتر می‌شود.',
+
   // shell
-  Games: 'بازی‌ها', Wallet: 'کیف پول', History: 'تاریخچه', Profile: 'پروفایل',
-  'Mines, Penalty and Higher or Lower.<br>Fast. Fair. Exciting.': 'ماینز، پنالتی و بالاتر یا پایین‌تر.<br>سریع، منصفانه، هیجان‌انگیز.',
-  'YOUR FAVOURITE<br>GAMES, <span>NOW IN TELEGRAM</span>': 'بازی‌های محبوبت،<br><span>حالا در تلگرام</span>',
-  'Mines · Penalty · Higher or Lower<br>These games run inside Telegram.': 'ماینز · پنالتی · بالاتر یا پایین‌تر<br>این بازی‌ها داخل تلگرام اجرا می‌شوند.',
-  'Open in Telegram': 'باز کردن در تلگرام',
-  'START PLAYING': 'شروع بازی',
-  'Choose your language': 'زبان خود را انتخاب کنید',
+  Games: 'بازی‌ها', Wallet: 'کیف پول', History: 'سوابق', Profile: 'پروفایل',
+  'Mines, Penalty and Higher or Lower.<br>Fast. Fair. Exciting.': 'ماینز، پنالتی و بالاتر یا پایین‌تر<br>سریع. منصفانه. پرهیجان.',
+  'YOUR FAVOURITE<br>GAMES, <span>NOW IN TELEGRAM</span>': 'بازی‌های پرهیجان<br><span>همین‌جا در تلگرام</span>',
+  'Mines · Penalty · Higher or Lower<br>These games run inside Telegram.': 'ماینز · پنالتی · بالاتر یا پایین‌تر<br>این بازی‌ها فقط داخل تلگرام اجرا می‌شوند.',
+  'Open in Telegram': 'ورود از تلگرام',
+  'START PLAYING': 'بزن بریم',
+  'Choose your language': 'زبانت را انتخاب کن',
   Language: 'زبان',
-  'Try again': 'دوباره امتحان کن',
+  'Try again': 'تلاش دوباره',
 
   // games
   Mines: 'ماینز', Penalty: 'پنالتی', 'Higher or Lower': 'بالاتر یا پایین‌تر',
-  'Find safe tiles. Avoid the mines.': 'خانه‌های امن را پیدا کن، از مین دوری کن.',
-  'Pick a corner. Beat the keeper.': 'یک گوشه را انتخاب کن، دروازه‌بان را شکست بده.',
+  'Find safe tiles. Avoid the mines.': 'خانه‌های امن را باز کن، به مین نخور.',
+  'Pick a corner. Beat the keeper.': 'گوشه را انتخاب کن، دروازه‌بان را جا بگذار.',
   'Will the next card be higher or lower?': 'کارت بعدی بالاتر است یا پایین‌تر؟',
-  'Risk & Strategy': 'ریسک و استراتژی', Football: 'فوتبال', Cards: 'کارتی',
-  '10k coins': '۱۰ هزار سکه',
-  'Mines — 3×3 board, 2 bombs. Each safe tile raises the multiplier; cash out any time.': 'ماینز: صفحه‌ی ۳ در ۳ با ۲ مین. هر خانه‌ی امن ضریب را بالا می‌برد و هر وقت خواستی برداشت می‌کنی.',
-  'Penalty — up to 5 shots; the keeper saves 1 corner in 5. Each goal raises the multiplier; cash out any time.': 'پنالتی: تا ۵ ضربه؛ دروازه‌بان از هر ۵ گوشه یکی را می‌گیرد. هر گل ضریب را بالا می‌برد و هر وقت خواستی برداشت می‌کنی.',
-  'Higher or Lower — guess the next card; a same rank wins both ways. Each right guess multiplies; cash out any time.': 'بالاتر یا پایین‌تر: کارت بعدی را حدس بزن؛ کارت مساوی در هر دو حالت برد است. هر حدس درست ضریب را بالا می‌برد و هر وقت خواستی برداشت می‌کنی.',
+  'Risk & Strategy': 'ریسک و استراتژی', Football: 'فوتبال', Cards: 'کارت',
+  '10k coins': '10 هزار سکه',
+  'Mines — 3×3 board, 2 bombs. Each safe tile raises the multiplier; cash out any time.': 'ماینز: صفحه 3×3 با 2 مین. هر خانه امن ضریب را بالا می‌برد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
+  'Penalty — up to 5 shots; the keeper saves 1 corner in 5. Each goal raises the multiplier; cash out any time.': 'پنالتی: تا 5 ضربه. دروازه‌بان هر بار یکی از 5 گوشه را می‌بندد. هر گل ضریب را بالا می‌برد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
+  'Higher or Lower — guess the next card; a same rank wins both ways. Each right guess multiplies; cash out any time.': 'بالاتر یا پایین‌تر: کارت بعدی را حدس بزن. کارت هم‌ارزش در هر دو حالت برد است. هر حدس درست ضریب را بالا می‌برد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
 
   // home
-  'Good morning': 'صبح بخیر', 'Good afternoon': 'ظهر بخیر', 'Good evening': 'عصر بخیر', Player: 'بازیکن',
-  'Out of coins?': 'سکه‌ات تمام شده؟', "Here's {n}<br>to keep playing": '{n} سکه هدیه<br>برای ادامه‌ی بازی', 'Get +{n}': 'دریافت +{n}',
-  'Daily reward · day {d} of 7': 'جایزه‌ی روزانه · روز {d} از ۷', 'Free coins<br>every day': 'سکه‌ی رایگان<br>هر روز',
-  'Next in {t}': 'بعدی تا {t}', 'Claim +{n}': 'دریافت +{n}', '{h}h {m}m': '{h} ساعت {m} دقیقه',
-  'Invite <b>+{n}</b>': 'دعوت <b>+{n}</b>', Leaderboard: 'جدول امتیازات', 'Featured Games': 'بازی‌ها',
-  'up to {m}': 'تا {m}', 'Round in play': 'دست نیمه‌تمام', Resume: 'ادامه', 'Play now': 'بازی کن',
-  'Every round is provably fair.': 'نتیجه‌ی هر دست قابل بررسی و منصفانه است.', 'Lv. {n}': 'سطح {n}',
+  'Good morning': 'صبح بخیر', 'Good afternoon': 'روز بخیر', 'Good evening': 'عصر بخیر', Player: 'بازیکن',
+  'Out of coins?': 'سکه‌ات تمام شد؟', "Here's {n}<br>to keep playing": '{n} سکه هدیه<br>برای ادامه بازی', 'Get +{n}': 'بگیر +{n}',
+  'Daily reward · day {d} of 7': 'جایزه روزانه · روز {d} از 7', 'Free coins<br>every day': 'هر روز<br>سکه رایگان',
+  'Next in {t}': 'جایزه بعدی: {t}', 'Claim +{n}': 'بگیر +{n}', '{h}h {m}m': '{h} ساعت و {m} دقیقه',
+  Leaderboard: 'رتبه‌بندی', 'Featured Games': 'بازی‌ها',
+  'up to {m}': 'تا {m}', 'Round in play': 'دور نیمه‌کاره', Resume: 'ادامه', 'Play now': 'شروع',
+  'Every round is provably fair.': 'نتیجه هر دور از قبل قفل شده و قابل بررسی است.', 'Lv. {n}': 'سطح {n}',
 
   // wallet + shop
-  'Your balance': 'موجودی شما', 'Daily {t}': 'روزانه {t}', 'Invite +{n}': 'دعوت +{n}', 'Out of coins? Get +{n}': 'سکه‌ات تمام شده؟ دریافت +{n}',
-  'Buy coins': 'خرید سکه', Buy: 'خرید', Transactions: 'تراکنش‌ها', 'Loading…': 'در حال بارگذاری…', 'No transactions yet': 'هنوز تراکنشی نیست',
-  'Welcome bonus': 'هدیه‌ی خوش‌آمد', 'Daily bonus': 'جایزه‌ی روزانه', 'Invite reward': 'پاداش دعوت', 'Invited by a friend': 'دعوت از طرف دوست',
-  'Rescue coins': 'سکه‌ی نجات', 'Coins purchased': 'خرید سکه', 'Purchase refunded': 'برگشت خرید',
+  'Your balance': 'موجودی', 'Daily {t}': 'جایزه روزانه {t}', 'Out of coins? Get +{n}': 'سکه‌ات تمام شد؟ بگیر +{n}',
+  'Buy coins': 'خرید سکه', Buy: 'خرید', Transactions: 'تراکنش‌ها', 'Loading…': 'کمی صبر کن…', 'No transactions yet': 'هنوز تراکنشی نداری',
+  'Welcome bonus': 'هدیه خوش‌آمد', 'Daily bonus': 'جایزه روزانه', 'Invite reward': 'پاداش دعوت', 'Invited by a friend': 'هدیه دعوت دوست',
+  'Rescue coins': 'سکه کمکی', 'Coins purchased': 'خرید سکه', 'Purchase refunded': 'لغو خرید',
   win: 'برد', bet: 'شرط', 'bet lowered': 'کاهش شرط', 'bal {n}': 'موجودی {n}', Game: 'بازی',
-  coins: 'سکه', '+{n}% bonus': '+{n}٪ هدیه', Popular: 'محبوب', 'Best value': 'بهترین ارزش',
-  'Open Plus Games in Telegram to buy coins': 'برای خرید سکه، پلاس گیمز را داخل تلگرام باز کن',
-  'Payment failed. You were not charged.': 'پرداخت ناموفق بود. مبلغی کسر نشد.',
-  'Payment received. Adding your coins…': 'پرداخت انجام شد. در حال افزودن سکه‌ها…',
-  '+{n} coins added': '+{n} سکه اضافه شد', 'Your coins will appear in a moment': 'سکه‌ها تا چند لحظه‌ی دیگر نمایش داده می‌شوند',
+  coins: 'سکه', '+{n}% bonus': '+{n}% بیشتر', Popular: 'پرفروش', 'Best value': 'به‌صرفه‌ترین',
+  'Open Plus Games in Telegram to buy coins': 'برای خرید سکه، پلاس گیمز را از داخل تلگرام باز کن',
+  'Payment failed. You were not charged.': 'پرداخت انجام نشد و مبلغی کم نشد.',
+  'Payment received. Adding your coins…': 'پرداخت انجام شد. سکه‌ها در راه‌اند…',
+  '+{n} coins added': '+{n} سکه به کیف پولت اضافه شد', 'Your coins will appear in a moment': 'سکه‌ها تا چند لحظه دیگر می‌رسند',
   // crypto checkout
   'Choose how to pay': 'روش پرداخت را انتخاب کن', 'Telegram Stars': 'استارز تلگرام', 'Pay with {m}': 'پرداخت با {m}',
   'Send exactly {a} {u} on the {n} network.': 'دقیقاً {a} {u} را روی شبکه‌ی {n} بفرست.', 'Send ${a} on the {n} network.': 'مبلغ ${a} را روی شبکه‌ی {n} بفرست.',
@@ -73,97 +93,97 @@ const FA = {
   'Coins are added automatically once the payment is confirmed. Send only on the network shown above.': 'بعد از تأیید پرداخت، سکه‌ها خودکار اضافه می‌شوند. فقط روی شبکه‌ی بالا ارسال کن.',
   'This payment method is not available': 'این روش پرداخت فعال نیست', 'Too many open payments, try again later': 'پرداخت باز زیاد است، کمی بعد دوباره امتحان کن',
   'Payment not found': 'پرداخت پیدا نشد', 'Bad payment id': 'شناسه‌ی پرداخت نامعتبر است',
-  '+{n} coins! Tomorrow: +{m}': '+{n} سکه! فردا: +{m}', '+{n} coins to get you playing again': '+{n} سکه برای ادامه‌ی بازی',
-  'Invites are not available yet': 'دعوت هنوز فعال نیست', 'Invite link copied': 'لینک دعوت کپی شد',
-  '🎮 Play {games} with me! You get {n} free coins.': '🎮 با من {games} بازی کن! {n} سکه‌ی رایگان می‌گیری.',
+  '+{n} coins! Tomorrow: +{m}': '+{n} سکه گرفتی! فردا: +{m}', '+{n} coins to get you playing again': '+{n} سکه هدیه گرفتی، ادامه بده!',
+  'Invites are not available yet': 'دعوت فعلاً فعال نیست', 'Invite link copied': 'لینک دعوت کپی شد',
+  '🎮 Play {games} with me! You get {n} free coins.': '🎮 بیا با هم {games} بازی کنیم! با این لینک {n} سکه رایگان می‌گیری.',
 
   // history
-  'Game History': 'تاریخچه‌ی بازی', All: 'همه', 'No rounds yet — go play!': 'هنوز دستی بازی نکرده‌ای، شروع کن!',
-  Win: 'برد', Lose: 'باخت', '{n}/5 goals': '{n}/۵ گل', '{n} right': '{n} درست', 'bet {n}': 'شرط {n}',
+  'Game History': 'سوابق بازی', All: 'همه', 'No rounds yet — go play!': 'هنوز بازی نکرده‌ای. اولین دور را شروع کن!',
+  Win: 'برد', Lose: 'باخت', '{n}/5 goals': '{n} از 5 گل', '{n} right': '{n} حدس درست', 'bet {n}': 'شرط {n}',
 
   // profile
-  'Rounds': 'دست‌ها', 'Win rate': 'درصد برد', Net: 'سود خالص', Best: 'بهترین',
-  'Invite friends · {n} joined': 'دعوت دوستان · {n} نفر', 'Provably fair': 'منصفانه و قابل بررسی', 'How to play': 'راهنمای بازی',
+  'Rounds': 'دورها', 'Win rate': 'درصد برد', Net: 'سود و زیان', Best: 'بهترین',
+  'Invite friends · {n} joined': 'دعوت دوستان · {n} نفر', 'Provably fair': 'منصفانه و قابل بررسی', 'How to play': 'آموزش بازی',
   "Every round's result is fixed by a secret seed <b>before</b> you play. You see its SHA-256 fingerprint up front; when the round ends the seed is revealed.":
-    'نتیجه‌ی هر دست <b>قبل از</b> بازی با یک کد مخفی (seed) مشخص می‌شود. اثر انگشت SHA-256 آن را از اول می‌بینی و بعد از پایان دست، خود کد نمایش داده می‌شود.',
+    'نتیجه هر دور <b>قبل از</b> شروع بازی با یک کد مخفی (seed) قفل می‌شود. اثر انگشت SHA-256 آن را از اول می‌بینی و آخر دور خود کد هم نمایش داده می‌شود.',
   'Open "Provably fair" under any game and tap <b>Verify</b>: your phone recomputes the result from the seed.':
-    'در هر بازی بخش «منصفانه و قابل بررسی» را باز کن و <b>بررسی</b> را بزن: گوشی‌ات نتیجه را از روی کد دوباره حساب می‌کند.',
-  'Bets are 10, 50 or 100 coins. Coins are virtual and have no cash value.': 'شرط‌ها ۱۰، ۵۰ یا ۱۰۰ سکه است. سکه‌ها مجازی‌اند و ارزش پولی ندارند.',
+    'زیر هر بازی دکمه سپر را بزن و <b>بررسی</b> را انتخاب کن تا گوشی‌ات نتیجه را از روی کد دوباره حساب کند.',
+  'Bets are 10, 50 or 100 coins. Coins are virtual and have no cash value.': 'شرط هر دور 10، 50 یا 100 سکه است. سکه‌ها مجازی‌اند و ارزش پولی ندارند.',
 
   // invites
-  'Invite friends': 'دعوت دوستان', 'Share my link': 'اشتراک لینک من', 'Your friends': 'دوستان شما',
+  'Invite friends': 'دعوت دوستان', 'Share my link': 'ارسال لینک دعوت', 'Your friends': 'دوستانت',
   'Your friend gets <b>+{w}</b> coins on top of the usual 1,000. You get <b>+{s}</b> when they join, and <b>+{a}</b> once they have played {r} rounds on {d} different days within {x} days.':
-    'دوستت علاوه بر ۱٬۰۰۰ سکه‌ی همیشگی، <b>+{w}</b> سکه می‌گیرد. تو با عضو شدنش <b>+{s}</b> می‌گیری و وقتی در {x} روز اول، {r} دست در {d} روز مختلف بازی کرد، <b>+{a}</b>.',
-  '+{n} earned': '+{n} دریافت شد', Expired: 'منقضی شد', '{n}/{m} rounds': '{n}/{m} دست', 'joined {t}': 'عضویت {t}',
-  ' · over the monthly limit': ' · بیش از سقف ماهانه', 'No friends yet: share your link!': 'هنوز دوستی نیامده؛ لینکت را بفرست!',
+    'دوستت علاوه بر 1,000 سکه همیشگی <b>+{w}</b> سکه هدیه می‌گیرد. تو هم با عضو شدنش <b>+{s}</b> می‌گیری و وقتی در {x} روز اول، {r} دور در {d} روز مختلف بازی کرد، <b>+{a}</b> دیگر.',
+  '+{n} earned': '+{n} گرفتی', Expired: 'منقضی شد', '{n}/{m} rounds': '{n} از {m} دور', 'joined {t}': 'عضویت: {t}',
+  ' · over the monthly limit': ' · بیشتر از سقف ماهانه', 'No friends yet: share your link!': 'هنوز کسی نیامده. لینکت را برای دوستانت بفرست!',
 
   // leaderboard
-  '🏆 This week': '🏆 این هفته', 'by virtual profit · resets Saturday': 'بر اساس سود مجازی · شنبه‌ها از صفر', ' (you)': ' (شما)',
-  '{n} rounds': '{n} دست', 'No players yet': 'هنوز بازیکنی نیست',
+  '🏆 This week': '🏆 برترین‌های هفته', 'by virtual profit · resets Saturday': 'بر اساس سود سکه · شنبه‌ها از نو', ' (you)': ' (تو)',
+  '{n} rounds': '{n} دور', 'No players yet': 'هنوز کسی در جدول نیست',
 
   // time
-  'just now': 'همین الان', '{n}m ago': '{n} دقیقه پیش', '{n}h ago': '{n} ساعت پیش',
+  'just now': 'همین حالا', '{n}m ago': '{n} دقیقه پیش', '{n}h ago': '{n} ساعت پیش',
 
   // shared game UI
-  Bet: 'شرط', 'Current multiplier': 'ضریب فعلی', 'You won': 'بردی', 'Cash out': 'برداشت', Play: 'بازی', 'Play again': 'دوباره',
-  'Not enough coins': 'سکه کافی نیست', Multiplier: 'ضریب', 'Pays ({n})': 'پرداخت ({n})', Hash: 'هش', Seed: 'کد',
+  Bet: 'شرط', 'Current multiplier': 'ضریب فعلی', 'You won': 'بردی', 'Cash out': 'دریافت', Play: 'شروع', 'Play again': 'یک دور دیگر',
+  'Not enough coins': 'سکه کافی نداری', Multiplier: 'ضریب', 'Pays ({n})': 'جایزه ({n})', Hash: 'هش', Seed: 'کد مخفی',
   'Coins are virtual and have no cash value.': 'سکه‌ها مجازی‌اند و ارزش پولی ندارند.',
-  'Verify last round': 'بررسی دست آخر',
+  'Verify last round': 'بررسی دور قبل',
   'The outcome is fixed by a secret seed before you play. You see its SHA-256 now; the seed is revealed after the round so you can check nothing changed.':
-    'نتیجه قبل از بازی با یک کد مخفی مشخص می‌شود. هش SHA-256 آن را الان می‌بینی و بعد از پایان دست، خود کد نمایش داده می‌شود تا بررسی کنی چیزی عوض نشده.', 'Place a bet to get a round hash': 'برای دریافت هش دست، شرط ببند',
-  'Choose your bet: {bets} coins.': 'مبلغ شرط را انتخاب کن: {bets} سکه.',
-  '✅ Verified: seed matches its hash, {what}': '✅ تأیید شد: کد با هش می‌خواند، {what}', '❌ Mismatch!': '❌ عدم تطابق!',
-  Close: 'بستن', 'Lower bet': 'کاهش شرط', 'Raise bet': 'افزایش شرط', 'Bet amount': 'مبلغ شرط',
-  'BIG WIN!': 'برد بزرگ!', 'MAX WIN!': 'حداکثر برد!', 'TOP WIN!': 'برد عالی!', 'PERFECT 5/5!': 'عالی ۵ از ۵!',
+    'نتیجه قبل از شروع با یک کد مخفی قفل می‌شود. هش SHA-256 آن را همین حالا می‌بینی و آخر دور خود کد را هم، تا مطمئن شوی چیزی عوض نشده.', 'Place a bet to get a round hash': 'با شروع دور، هش آن اینجا می‌آید',
+  'Choose your bet: {bets} coins.': 'مقدار شرط را انتخاب کن: {bets} سکه.',
+  '✅ Verified: seed matches its hash, {what}': '✅ تأیید شد: کد با هش یکی است، {what}', '❌ Mismatch!': '❌ مطابقت ندارد!',
+  Close: 'بستن', 'Lower bet': 'شرط کمتر', 'Raise bet': 'شرط بیشتر', 'Bet amount': 'مقدار شرط',
+  'BIG WIN!': 'برد بزرگ!', 'MAX WIN!': 'بالاترین جایزه!', 'TOP WIN!': 'برد عالی!', 'PERFECT 5/5!': '5 از 5، بی‌نقص!',
 
   // mines
-  Bomb: 'مین', Safe: 'امن', 'Tile {n}': 'خانه‌ی {n}', '{m} mines in {c} tiles': '{m} مین در {c} خانه', '{k} of {n} safe tiles': '{k} از {n} خانه‌ی امن',
-  'Open a random tile': 'باز کردن یک خانه‌ی تصادفی',
-  'Cashed at': 'برداشت در', 'Boom!': 'بوم!', 'Safe tiles': 'خانه‌های امن', 'Next pick': 'انتخاب بعدی', 'Pick a tile': 'یک خانه انتخاب کن',
-  '{m} bombs hide among {c} tiles. Every safe tile raises the multiplier.': '{m} مین بین {c} خانه پنهان است. هر خانه‌ی امن ضریب را بالا می‌برد.',
-  'Cash out any time after the first safe tile. Hit a bomb and the bet is lost.': 'بعد از اولین خانه‌ی امن هر وقت خواستی برداشت کن. اگر به مین بخوری، شرط را می‌بازی.',
-  'Clear all {n} safe tiles to win the top prize automatically.': 'اگر هر {n} خانه‌ی امن را باز کنی، بالاترین جایزه خودکار پرداخت می‌شود.',
+  Bomb: 'مین', Safe: 'امن', 'Tile {n}': 'خانه {n}', '{m} mines in {c} tiles': '{m} مین در {c} خانه', '{k} of {n} safe tiles': '{k} از {n} خانه امن',
+  'Open a random tile': 'باز کردن یک خانه شانسی',
+  'Cashed at': 'ضریب نهایی', 'Boom!': 'بوم!', 'Safe tiles': 'خانه امن', 'Next pick': 'خانه بعد', 'Pick a tile': 'یک خانه را باز کن',
+  '{m} bombs hide among {c} tiles. Every safe tile raises the multiplier.': '{m} مین بین {c} خانه پنهان شده. هر خانه امن ضریب را بالا می‌برد.',
+  'Cash out any time after the first safe tile. Hit a bomb and the bet is lost.': 'از اولین خانه امن به بعد هر وقت بخواهی جایزه‌ات را بگیر. اگر مین بترکد، شرط از دست می‌رود.',
+  'Clear all {n} safe tiles to win the top prize automatically.': 'اگر هر {n} خانه امن را باز کنی، بالاترین جایزه خودکار به حسابت می‌آید.',
   'The bombs are placed by a secret seed <b>before</b> you play. You see its SHA-256 fingerprint now; the seed is revealed when the round ends, so you can check nothing changed.':
-    'جای مین‌ها <b>قبل از</b> بازی با یک کد مخفی مشخص می‌شود. اثر انگشت SHA-256 آن را الان می‌بینی و بعد از پایان دست، خود کد نمایش داده می‌شود تا بررسی کنی چیزی عوض نشده.',
+    'جای مین‌ها <b>قبل از</b> شروع بازی با یک کد مخفی قفل می‌شود. اثر انگشت SHA-256 آن را همین حالا می‌بینی و آخر دور خود کد را هم، تا مطمئن شوی چیزی عوض نشده.',
 
   // penalty
-  Saved: 'مهار شد', Goals: 'گل‌ها', 'Next goal': 'گل بعدی', 'Tap a corner': 'یک گوشه را بزن', 'per shot': 'در هر ضربه',
-  '{k} goals of {n}': '{k} گل از {n}', 'Shoot {z}': 'شوت به {z}', 'Shoot a random corner': 'شوت به یک گوشه‌ی تصادفی',
+  Saved: 'مهار شد', Goals: 'گل', 'Next goal': 'گل بعد', 'Tap a corner': 'یک گوشه را انتخاب کن', 'per shot': 'هر ضربه',
+  '{k} goals of {n}': '{k} گل از {n}', 'Shoot {z}': 'شوت به {z}', 'Shoot a random corner': 'شوت به یک گوشه شانسی',
   'top left': 'بالا چپ', 'top right': 'بالا راست', middle: 'وسط', 'bottom left': 'پایین چپ', 'bottom right': 'پایین راست',
-  'Goal chance 80 percent per shot': 'شانس گل در هر ضربه ۸۰ درصد',
+  'Goal chance 80 percent per shot': 'شانس گل در هر ضربه 80 درصد',
   'GOAL!': 'گل!', 'SAVED!': 'مهار شد!',
-  'Choose your bet: {bets} coins, and press Play.': 'مبلغ شرط را انتخاب کن ({bets} سکه) و «بازی» را بزن.',
-  'Tap one of the {n} glowing corners to shoot. Each goal raises the multiplier.': 'یکی از {n} گوشه‌ی نورانی را بزن تا شوت کنی. هر گل ضریب را بالا می‌برد.',
-  'The keeper dives to one corner per shot. Shoot where he goes and the bet is lost.': 'دروازه‌بان در هر ضربه به یک گوشه شیرجه می‌زند. اگر همان‌جا را بزنی، شرط را می‌بازی.',
-  'Where you aim does not change your chances: every shot scores 4 times in 5.': 'جایی که نشانه می‌گیری شانس را عوض نمی‌کند: هر ضربه ۴ بار از ۵ بار گل می‌شود.',
-  'Cash out after any goal. Five goals pay the top prize automatically.': 'بعد از هر گل می‌توانی برداشت کنی. پنج گل، بالاترین جایزه را خودکار پرداخت می‌کند.',
+  'Choose your bet: {bets} coins, and press Play.': 'مقدار شرط را انتخاب کن ({bets} سکه) و «شروع» را بزن.',
+  'Tap one of the {n} glowing corners to shoot. Each goal raises the multiplier.': 'روی یکی از {n} گوشه نورانی بزن تا شوت کنی. هر گل ضریب را بالا می‌برد.',
+  'The keeper dives to one corner per shot. Shoot where he goes and the bet is lost.': 'دروازه‌بان در هر ضربه به یک گوشه شیرجه می‌زند. اگر توپ را همان‌جا بزنی، شرط از دست می‌رود.',
+  'Where you aim does not change your chances: every shot scores 4 times in 5.': 'جایی که می‌زنی شانست را عوض نمی‌کند: هر ضربه از هر 5 بار، 4 بار گل می‌شود.',
+  'Cash out after any goal. Five goals pay the top prize automatically.': 'بعد از هر گل می‌توانی جایزه‌ات را بگیری. با 5 گل، بالاترین جایزه خودکار به حسابت می‌آید.',
   "The keeper's five dives are fixed by a secret seed <b>before</b> your first shot. You see its SHA-256 fingerprint now; the seed is revealed when the round ends, so you can check nothing changed.":
-    'پنج شیرجه‌ی دروازه‌بان <b>قبل از</b> اولین ضربه با یک کد مخفی مشخص می‌شود. اثر انگشت SHA-256 آن را الان می‌بینی و بعد از پایان دست، خود کد نمایش داده می‌شود.',
+    'هر 5 شیرجه دروازه‌بان <b>قبل از</b> اولین ضربه با یک کد مخفی قفل می‌شود. اثر انگشت SHA-256 آن را همین حالا می‌بینی و آخر دور خود کد را هم.',
 
   // higher or lower
-  'Wrong guess': 'حدس اشتباه', 'Right guesses': 'حدس‌های درست', Guesses: 'حدس‌ها', 'Make your guess': 'حدس بزن',
-  Deal: 'پخش کارت', 'Deal again': 'پخش دوباره', 'Higher or same': 'بالاتر یا مساوی', 'Lower or same': 'پایین‌تر یا مساوی',
-  Higher: 'بالاتر', Lower: 'پایین‌تر', Same: 'مساوی', '{n}% chance': 'شانس {n}٪', 'Skip card': 'رد کردن کارت', 'Skip card · {n} left': 'رد کردن کارت · {n} بار',
-  'Ace high': 'آس بالاترین', 'Cards played': 'کارت‌های بازی‌شده', 'Cards 2 to Ace': 'کارت‌ها از ۲ تا آس', 'Deal to get a round hash': 'برای دریافت هش دست، کارت پخش کن',
-  'Choose your bet: {bets} coins, and press Deal. A card is turned face up.': 'مبلغ شرط را انتخاب کن ({bets} سکه) و «پخش کارت» را بزن. یک کارت رو می‌شود.',
-  'Guess whether the next card is <b>higher or same</b>, or <b>lower or same</b>. A same rank wins either way.': 'حدس بزن کارت بعدی <b>بالاتر یا مساوی</b> است یا <b>پایین‌تر یا مساوی</b>. کارت مساوی در هر دو حالت برد است.',
-  '2 is the lowest card and Ace the highest; suits do not matter. On an Ace you pick "Same" or "Lower"; on a 2, "Same" or "Higher".': '۲ پایین‌ترین و آس بالاترین کارت است و خال اهمیتی ندارد. روی آس بین «مساوی» و «پایین‌تر» و روی ۲ بین «مساوی» و «بالاتر» انتخاب می‌کنی.',
-  'Each button shows its chance and the multiplier you reach if right. Every right guess multiplies; a wrong one loses the bet.': 'روی هر دکمه شانس و ضریبی که با حدس درست می‌گیری نوشته شده. هر حدس درست ضریب را بالا می‌برد و حدس اشتباه شرط را از بین می‌برد.',
-  'Every card is drawn from a fresh deck, so counting cards does not help. You may skip a card {n} times per round.': 'هر کارت از یک دسته‌ی تازه کشیده می‌شود، پس شمردن کارت‌ها کمکی نمی‌کند. در هر دست {n} بار می‌توانی کارت را رد کنی.',
-  'Cash out after any right guess. The round ends by itself after {g} right guesses or a {c}-coin win.': 'بعد از هر حدس درست می‌توانی برداشت کنی. دست بعد از {g} حدس درست یا برد {c} سکه خودکار تمام می‌شود.',
+  'Wrong guess': 'حدس اشتباه', 'Right guesses': 'حدس درست', Guesses: 'حدس‌ها', 'Make your guess': 'حدست را بزن',
+  Deal: 'پخش کارت', 'Deal again': 'دور جدید', 'Higher or same': 'بالاتر یا برابر', 'Lower or same': 'پایین‌تر یا برابر',
+  Higher: 'بالاتر', Lower: 'پایین‌تر', Same: 'برابر', '{n}% chance': 'شانس {n}%', 'Skip card': 'رد کردن کارت', 'Skip card · {n} left': 'رد کردن کارت · {n} بار دیگر',
+  'Ace high': 'آس از همه بالاتر', 'Cards played': 'کارت‌های این دور', 'Cards 2 to Ace': 'کارت‌ها از 2 تا آس', 'Deal to get a round hash': 'با پخش کارت، هش دور اینجا می‌آید',
+  'Choose your bet: {bets} coins, and press Deal. A card is turned face up.': 'مقدار شرط را انتخاب کن ({bets} سکه) و «پخش کارت» را بزن تا اولین کارت رو شود.',
+  'Guess whether the next card is <b>higher or same</b>, or <b>lower or same</b>. A same rank wins either way.': 'حدس بزن کارت بعدی <b>بالاتر یا برابر</b> است یا <b>پایین‌تر یا برابر</b>. کارت هم‌ارزش در هر دو حالت برد است.',
+  '2 is the lowest card and Ace the highest; suits do not matter. On an Ace you pick "Same" or "Lower"; on a 2, "Same" or "Higher".': '2 پایین‌ترین و آس بالاترین کارت است و خال مهم نیست. روی آس بین «برابر» و «پایین‌تر» انتخاب می‌کنی و روی 2 بین «برابر» و «بالاتر».',
+  'Each button shows its chance and the multiplier you reach if right. Every right guess multiplies; a wrong one loses the bet.': 'روی هر دکمه شانس و ضریبی که با حدس درست می‌گیری نوشته شده. هر حدس درست ضریب را بالا می‌برد و با حدس اشتباه شرط از دست می‌رود.',
+  'Every card is drawn from a fresh deck, so counting cards does not help. You may skip a card {n} times per round.': 'هر کارت از یک دسته تازه کشیده می‌شود، پس شمردن کارت‌ها فایده‌ای ندارد. در هر دور {n} بار می‌توانی کارت را رد کنی.',
+  'Cash out after any right guess. The round ends by itself after {g} right guesses or a {c}-coin win.': 'بعد از هر حدس درست می‌توانی جایزه‌ات را بگیری. دور بعد از {g} حدس درست یا رسیدن به {c} سکه خودکار تمام می‌شود.',
   'Every card of the round is fixed by a secret seed <b>before</b> the first card is shown. You see its SHA-256 fingerprint now; the seed is revealed when the round ends, so you can check no card changed.':
-    'همه‌ی کارت‌های دست <b>قبل از</b> نمایش اولین کارت با یک کد مخفی مشخص می‌شوند. اثر انگشت SHA-256 آن را الان می‌بینی و بعد از پایان دست، خود کد نمایش داده می‌شود.',
+    'همه کارت‌های دور <b>قبل از</b> رو شدن اولین کارت با یک کد مخفی قفل می‌شوند. اثر انگشت SHA-256 آن را همین حالا می‌بینی و آخر دور خود کد را هم.',
 
   // server and network messages
-  'Connection lost — check your network': 'اتصال قطع شد، اینترنت را بررسی کن', 'Something went wrong': 'مشکلی پیش آمد',
-  'Server error, try again': 'خطای سرور، دوباره امتحان کن', 'Open the game from Telegram': 'بازی را از داخل تلگرام باز کن',
-  'Not enough coins': 'سکه کافی نیست', 'No active round': 'دست فعالی وجود ندارد', 'Round already finished': 'این دست تمام شده است',
-  'Bet must be 10, 50 or 100': 'شرط باید ۱۰، ۵۰ یا ۱۰۰ باشد', 'Slow down a little': 'کمی آهسته‌تر',
-  'Finish your round first': 'اول دست فعلی را تمام کن', 'Finish your Mines round first': 'اول دست ماینز را تمام کن',
-  'Finish your Penalty round first': 'اول دست پنالتی را تمام کن', 'Finish your Higher or Lower round first': 'اول دست بالاتر یا پایین‌تر را تمام کن',
+  'Connection lost — check your network': 'اتصال قطع شد. اینترنتت را چک کن', 'Something went wrong': 'یک مشکلی پیش آمد',
+  'Server error, try again': 'خطای سرور. دوباره امتحان کن', 'Open the game from Telegram': 'بازی را از داخل تلگرام باز کن',
+  'No active round': 'دور فعالی نداری', 'Round already finished': 'این دور تمام شده',
+  'Bet must be 10, 50 or 100': 'شرط فقط 10، 50 یا 100 سکه است', 'Slow down a little': 'یک کم آرام‌تر!',
+  'Finish your round first': 'اول دور فعلی‌ات را تمام کن', 'Finish your Mines round first': 'اول دور ماینز را تمام کن',
+  'Finish your Penalty round first': 'اول دور پنالتی را تمام کن', 'Finish your Higher or Lower round first': 'اول دور بالاتر یا پایین‌تر را تمام کن',
   'Open at least one tile first': 'اول حداقل یک خانه را باز کن', 'Score at least one goal first': 'اول حداقل یک گل بزن',
-  'Make at least one right guess first': 'اول حداقل یک حدس درست بزن', 'No skips left this round': 'در این دست دیگر نمی‌توانی کارت رد کنی',
-  'Pick a corner': 'یک گوشه انتخاب کن', 'Daily bonus already claimed': 'جایزه‌ی امروز را گرفته‌ای',
-  'You still have coins to play': 'هنوز سکه برای بازی داری', 'Rescue coins are not ready yet': 'سکه‌ی نجات هنوز آماده نیست',
-  'Payment is unavailable right now, try again': 'پرداخت فعلاً در دسترس نیست، دوباره امتحان کن', 'Unknown coin pack': 'بسته‌ی سکه نامعتبر است',
+  'Make at least one right guess first': 'اول حداقل یک حدس درست بزن', 'No skips left this round': 'در این دور دیگر نمی‌توانی کارت رد کنی',
+  'Pick a corner': 'یک گوشه را انتخاب کن', 'Daily bonus already claimed': 'جایزه امروز را گرفته‌ای. فردا برگرد!',
+  'You still have coins to play': 'هنوز سکه برای بازی داری', 'Rescue coins are not ready yet': 'سکه کمکی هنوز آماده نیست',
+  'Payment is unavailable right now, try again': 'پرداخت فعلاً در دسترس نیست. کمی بعد امتحان کن', 'Unknown coin pack': 'این بسته سکه وجود ندارد',
 };
