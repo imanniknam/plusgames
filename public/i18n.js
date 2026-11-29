@@ -65,7 +65,7 @@ const FA = {
   // home
   'Good morning': 'صبح بخیر', 'Good afternoon': 'روز بخیر', 'Good evening': 'عصر بخیر', Player: 'بازیکن',
   'Out of coins?': 'سکه‌ات تمام شد؟', "Here's {n}<br>to keep playing": '{n} سکه هدیه<br>برای ادامه بازی', 'Get +{n}': 'بگیر +{n}',
-  'Daily reward · day {d} of 7': 'جایزه روزانه · روز {d} از 7', 'Free coins<br>every day': 'هر روز<br>سکه رایگان',
+  'Daily reward · day {d} of 7': 'جایزه روزانه · روز {d} از 7', 'Free coins<br>every day': 'هر روز سکه رایگان',
   'Next in {t}': 'جایزه بعدی: {t}', 'Claim +{n}': 'بگیر +{n}', '{h}h {m}m': '{h} ساعت و {m} دقیقه',
   Leaderboard: 'رتبه‌بندی', 'Featured Games': 'بازی‌ها',
   'up to {m}': 'تا {m}', 'Round in play': 'دور نیمه‌کاره', Resume: 'ادامه', 'Play now': 'شروع',
