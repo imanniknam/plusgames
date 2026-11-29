@@ -86,18 +86,18 @@ button:disabled { opacity: .45; cursor: default; }
 .hello { display: flex; align-items: center; gap: 12px; padding: 14px; margin-top: 4px; }
 .avatar { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; flex: none; background: linear-gradient(135deg, #312e81, #6d28d9); border: 2px solid var(--purple); box-shadow: var(--glow-p); }
 .hello small { color: var(--text2); display: block; } .hello b { font-size: 18px; }
-/* level: a gold ring around the avatar fills up with XP, the level number sits on a gold hexagon badge */
+/* level: a ring around the avatar fills up with XP, the level number sits on a hexagon badge; both in the brand's violet to cyan */
 @property --xp { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 .ava { position: relative; flex: none; width: 52px; height: 52px; padding: 3px; border-radius: 50%;
-  background: conic-gradient(#facc15 var(--xp), rgba(255,255,255,.1) 0); transition: --xp .9s cubic-bezier(.22, 1, .36, 1); }
+  background: conic-gradient(#a855f7 0, #22d3ee var(--xp), rgba(255,255,255,.1) 0); transition: --xp .9s cubic-bezier(.22, 1, .36, 1); }
 .ava .avatar { width: 100%; height: 100%; border: 2px solid #0b0b1e; box-shadow: none; }
 .lv-badge { position: absolute; bottom: -4px; inset-inline-end: -6px; min-width: 24px; height: 22px; padding: 0 5px; display: grid; place-items: center;
-  font: 800 11.5px/1 var(--font); color: #3b1d00; font-variant-numeric: tabular-nums;
-  background: linear-gradient(160deg, #fef3c7, #facc15 55%, #d97706); clip-path: polygon(22% 0, 78% 0, 100% 50%, 78% 100%, 22% 100%, 0 50%);
-  filter: drop-shadow(0 0 6px rgba(250,204,21,.55)); }
+  font: 800 11.5px/1 var(--font); color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(30,10,60,.6);
+  background: linear-gradient(150deg, #67e8f9, #06b6d4 45%, #7c3aed); clip-path: polygon(22% 0, 78% 0, 100% 50%, 78% 100%, 22% 100%, 0 50%);
+  filter: drop-shadow(0 0 6px rgba(139,92,246,.7)); }
 .player .ava { width: 68px; height: 68px; } .player .lv-badge { min-width: 30px; height: 26px; font-size: 13.5px; bottom: -3px; }
 .lvl { margin-inline-start: auto; text-align: end; }
-.lvl b { display: block; font-size: 14px; font-weight: 800; color: #fde68a; }
+.lvl b { display: block; font-size: 14px; font-weight: 800; color: #c4b5fd; }
 .lvl small { display: block; font-size: 11px; color: var(--text2); white-space: nowrap; }
 .quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
 .quick button { padding: 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
@@ -143,7 +143,7 @@ button:disabled { opacity: .45; cursor: default; }
 .player .avatar { width: 58px; height: 58px; font-size: 22px; }
 .player .info { flex: 1; } .player b { font-size: 18px; } .player small { color: var(--text2); display: block; }
 .xpbar { height: 6px; border-radius: 9px; background: var(--surface2); margin: 8px 0 4px; overflow: hidden; }
-.xpbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--green), #a3e635); box-shadow: 0 0 8px var(--green); }
+.xpbar i { display: block; height: 100%; background: linear-gradient(90deg, #a855f7, #22d3ee); box-shadow: 0 0 8px rgba(34,211,238,.6); }
 .player [data-xp] small { font-size: 11.5px; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
 .stats div { padding: 10px 4px; text-align: center; } .stats b { display: block; font-size: 16px; } .stats small { color: var(--text2); font-size: 10.5px; }
