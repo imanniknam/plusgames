@@ -640,9 +640,12 @@ body.in-game .ghead-art { width: 38px; }
 
 /* daily streak, rescue, invites */
 .streak { display: flex; gap: 4px; margin: 6px 0 8px; }
-.streak i { flex: 1; min-width: 0; padding: 2px 0; border-radius: 6px; text-align: center; font: 700 10px var(--font); font-style: normal; color: var(--text2); background: rgba(6,6,22,.55); border: 1px solid #25255e; }
-.streak i.done { color: #052e14; background: linear-gradient(90deg, #22c55e, #22d3aa); border-color: transparent; }
-.streak i.now { border-color: var(--cyan); color: #fff; box-shadow: 0 0 8px rgba(34,211,238,.6); }
+/* day chips use the card's own magenta/violet: claimed days filled, today outlined and glowing, the rest faint */
+.streak i { flex: 1; min-width: 0; padding: 4px 0; border-radius: 8px; text-align: center; font: 700 11px var(--font); font-style: normal; font-variant-numeric: tabular-nums; color: rgba(250,232,255,.55); background: rgba(255,255,255,.05); border: 1px solid rgba(240,171,252,.18); }
+.streak i.done { color: #fff; background: linear-gradient(135deg, #c026d3, #7c3aed); border-color: transparent; opacity: .85; }
+.streak i.now { color: #fff; background: rgba(217,70,239,.22); border: 1.5px solid #f0abfc; box-shadow: 0 0 10px rgba(217,70,239,.55); }
+.streak i:last-child:not(.done) { color: #fde68a; border-color: rgba(250,204,21,.45); } /* day 7, the big one */
+.streak i:last-child.now { background: rgba(250,204,21,.16); border-color: #facc15; box-shadow: 0 0 10px rgba(250,204,21,.5); }
 .promo.rescue { margin-bottom: 12px; border-color: rgba(34,197,94,.6); }
 .btn-green.wide { width: 100%; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .invite-card { padding: 16px; display: grid; gap: 12px; } .invite-card p { margin: 0; color: var(--text2); line-height: 1.55; }
