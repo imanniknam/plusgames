@@ -57,7 +57,6 @@ const FA = {
   'Pick a corner. Beat the keeper.': 'گوشه را انتخاب کن، دروازه‌بان را جا بگذار.',
   'Will the next card be higher or lower?': 'کارت بعدی بالاتر است یا پایین‌تر؟',
   'Risk & Strategy': 'ریسک و استراتژی', Football: 'فوتبال', Cards: 'کارت',
-  '10k coins': '10 هزار سکه',
   'Mines — 3×3 board, 2 bombs. Each safe tile raises the multiplier; cash out any time.': 'ماینز: صفحه 3×3 با 2 مین. هر خانه امن ضریب را بالا می‌برد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
   'Penalty — up to 5 shots; the keeper saves 1 corner in 5. Each goal raises the multiplier; cash out any time.': 'پنالتی: تا 5 ضربه. دروازه‌بان هر بار یکی از 5 گوشه را می‌بندد. هر گل ضریب را بالا می‌برد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
   'Higher or Lower — guess the next card; a same rank wins both ways. Each right guess multiplies; cash out any time.': 'بالاتر یا پایین‌تر: کارت بعدی را حدس بزن. کارت هم‌ارزش در هر دو حالت برد است. هر حدس درست ضریب را بالا می‌برد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
@@ -68,7 +67,7 @@ const FA = {
   'Daily reward · day {d} of 7': 'جایزه روزانه · روز {d} از 7', 'Free coins<br>every day': 'هر روز سکه رایگان',
   'Next in {t}': 'جایزه بعدی: {t}', 'Claim +{n}': 'بگیر +{n}', '{h}h {m}m': '{h} ساعت و {m} دقیقه',
   Leaderboard: 'رتبه‌بندی', 'Featured Games': 'بازی‌ها',
-  'up to {m}': 'تا {m}', 'Round in play': 'دور نیمه‌کاره', Resume: 'ادامه', 'Play now': 'شروع',
+  'Round in play': 'دور نیمه‌کاره', Resume: 'ادامه', 'Play now': 'شروع',
   'Every round is provably fair.': 'نتیجه هر دور از قبل قفل شده و قابل بررسی است.', 'Lv. {n}': 'سطح {n}',
 
   // wallet + shop
