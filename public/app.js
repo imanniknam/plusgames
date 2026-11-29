@@ -234,7 +234,7 @@ const RENDER = {
         <div class="lvl" data-lvl>${t('Lv. {n}', { n: '…' })}<i></i></div></div>
       ${S.user.rescue?.available ? `<div class="promo rescue"><div><small>${t('Out of coins?')}</small><b>${t("Here's {n}<br>to keep playing", { n: fmt(S.config.rescue) })}</b>
           <button type="button" class="claim" data-act="rescue">${t('Get +{n}', { n: fmt(S.config.rescue) })}</button></div><span class="promo-art">${I.spark}</span></div>` : ''}
-      <div class="promo">
+      <div class="promo daily">
         <div><small>${t('Daily reward · day {d} of 7', { d: fmt(S.user.bonusDay) })}</small><b>${t('Free coins<br>every day')}</b>
           <div class="streak" aria-label="${t('Daily reward · day {d} of 7', { d: fmt(S.user.bonusDay) })}">${S.config.dailySteps.map((v, d) => `<i class="${d < S.user.bonusDay - (bonusLeft() > 0 ? 0 : 1) ? 'done' : ''} ${d === S.user.bonusDay - 1 ? 'now' : ''}">${fmt(v)}</i>`).join('')}</div>
           <button type="button" class="claim" data-act="bonus" ${bonusLeft() > 0 ? 'disabled' : ''}>${bonusLeft() > 0 ? t('Next in {t}', { t: bonusLabel() }) : t('Claim +{n}', { n: fmt(S.user.bonusNext) })}</button></div>

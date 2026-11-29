@@ -646,6 +646,15 @@ body.in-game .ghead-art { width: 38px; }
 .streak i.now { color: #fff; background: rgba(217,70,239,.22); border: 1.5px solid #f0abfc; box-shadow: 0 0 10px rgba(217,70,239,.55); }
 .streak i:last-child:not(.done) { color: #fde68a; border-color: rgba(250,204,21,.45); } /* day 7, the big one */
 .streak i:last-child.now { background: rgba(250,204,21,.16); border-color: #facc15; box-shadow: 0 0 10px rgba(250,204,21,.5); }
+/* daily reward card: the gift sits beside the title, the day row and the button take the full card width,
+   so the seven day amounts have room on any phone */
+.promo.daily { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+.promo.daily > div { display: contents; }
+.promo.daily small, .promo.daily b { grid-column: 1; }
+.promo.daily .promo-art { grid-column: 2; grid-row: 1 / span 2; }
+.promo.daily .promo-art .ic { width: 60px; height: 60px; }
+.promo.daily .streak { grid-column: 1 / -1; margin: 2px 0 12px; }
+.promo.daily .claim { grid-column: 1 / -1; justify-self: start; }
 .promo.rescue { margin-bottom: 12px; border-color: rgba(34,197,94,.6); }
 .btn-green.wide { width: 100%; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .invite-card { padding: 16px; display: grid; gap: 12px; } .invite-card p { margin: 0; color: var(--text2); line-height: 1.55; }
