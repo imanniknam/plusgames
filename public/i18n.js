@@ -62,7 +62,7 @@ const FA = {
   'Higher or Lower — guess the next card; a same rank wins both ways. Each right guess multiplies; cash out any time.': 'بالاتر یا پایین‌تر: کارت بعدی را حدس بزن. کارت هم‌ارزش در هر دو حالت برد است. هر حدس درست ضریب را بالا می‌برد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
 
   // home
-  'Good morning': 'صبح بخیر', 'Good afternoon': 'روز بخیر', 'Good evening': 'عصر بخیر', Player: 'بازیکن',
+  Player: 'بازیکن',
   'Out of coins?': 'سکه‌ات تمام شد؟', "Here's {n}<br>to keep playing": '{n} سکه هدیه<br>برای ادامه بازی', 'Get +{n}': 'بگیر +{n}',
   'Daily reward · day {d} of 7': 'جایزه روزانه · روز {d} از 7', 'Free coins<br>every day': 'هر روز سکه رایگان',
   'Next in {t}': 'جایزه بعدی: {t}', 'Claim +{n}': 'بگیر +{n}', '{h}h {m}m': '{h} ساعت و {m} دقیقه',
