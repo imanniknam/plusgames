@@ -85,7 +85,7 @@ button:disabled { opacity: .45; cursor: default; }
 /* ===== home ===== */
 .hello { display: flex; align-items: center; gap: 12px; padding: 14px; margin-top: 4px; }
 .avatar { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; flex: none; background: linear-gradient(135deg, #312e81, #6d28d9); border: 2px solid var(--purple); box-shadow: var(--glow-p); }
-.hello small { color: var(--text2); display: block; } .hello b { font-size: 18px; }
+.hello b { font-size: 18px; } .hello-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* level: a ring around the avatar fills up with XP, the level number sits on a hexagon badge; both in the brand's violet to cyan */
 @property --xp { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 .ava { position: relative; flex: none; width: 52px; height: 52px; padding: 3px; border-radius: 50%;

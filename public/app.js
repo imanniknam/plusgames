@@ -236,10 +236,9 @@ const listError = e => { const l = $('[data-list]'); if (l) l.innerHTML = `<li c
 // ---------- screens ----------
 const RENDER = {
   home() {
-    const h = new Date().getHours(), greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     $('#screen').innerHTML = `
       <div class="hello panel">${avatar()}
-        <div><small>${t(greet)}${LANG === 'fa' ? '' : ','}</small><b><bdi>${esc(S.user.name || t('Player'))}</bdi>${LANG === 'fa' ? '' : '!'}</b></div>
+        <b class="hello-name"><bdi>${esc(S.user.name || t('Player'))}</bdi></b>
         <div class="lvl" data-lvl><b>&nbsp;</b><small>&nbsp;</small></div></div>
       ${S.user.rescue?.available ? `<div class="promo rescue"><div><small>${t('Out of coins?')}</small><b>${t("Here's {n}<br>to keep playing", { n: fmt(S.config.rescue) })}</b>
           <button type="button" class="claim" data-act="rescue">${t('Get +{n}', { n: fmt(S.config.rescue) })}</button></div><span class="promo-art">${I.spark}</span></div>` : ''}
