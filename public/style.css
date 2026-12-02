@@ -844,3 +844,14 @@ body.in-game .pkboard.ps { flex: 1 0 auto; height: auto; min-height: 250px; marg
 .how-fair summary u { display: block; color: var(--cyan); text-underline-offset: 3px; }
 .how-fair .panel { padding: 12px 14px; font-size: 13px; line-height: 1.7; scroll-margin-bottom: calc(var(--nav-h) + 12px); }
 .how-fair ol { margin: 0 0 8px; padding-inline-start: 20px; } .how-fair li { margin-bottom: 6px; } .how-fair p { margin: 8px 0 0; }
+
+/* new logo: full badge on the splash and the gate, the P+ emblem in the header */
+.splash-logo { display: block; width: 210px; height: 210px; margin: 0 0 6px -14px; border-radius: 50%; animation: sp-pop .8s cubic-bezier(.34, 1.56, .64, 1) both;
+  filter: drop-shadow(0 0 28px rgba(139,92,246,.45)); }
+[dir=rtl] .splash-logo { margin: 0 -14px 6px 0; }
+@keyframes sp-pop { from { transform: scale(.4) rotate(-12deg); opacity: 0; } }
+.gate-logo { display: block; width: 140px; height: 140px; margin: 0 auto 6px; border-radius: 50%; filter: drop-shadow(0 0 22px rgba(139,92,246,.45)); }
+.brandmark img { width: 40px; height: 40px; flex: none; border-radius: 12px; box-shadow: 0 0 14px rgba(139,92,246,.45); }
+@media (max-width: 359px) { .brandmark img { width: 36px; height: 36px; } }
+/* the start button sits on the right in Persian: keep the rocket on the other side */
+[dir=rtl] .splash .deco { right: auto; left: -20px; }
