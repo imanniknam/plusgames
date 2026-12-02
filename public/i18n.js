@@ -46,7 +46,7 @@ const FA = {
   'YOUR FAVOURITE<br>GAMES, <span>NOW IN TELEGRAM</span>': 'بازی‌های پرهیجان<br><span>همین‌جا در تلگرام</span>',
   'Mines · Penalty · Higher or Lower<br>These games run inside Telegram.': 'ماینز · پنالتی · بالاتر یا پایین‌تر<br>این بازی‌ها فقط داخل تلگرام اجرا می‌شوند.',
   'Open in Telegram': 'ورود از تلگرام',
-  'START PLAYING': 'بزن بریم',
+  'START PLAYING': 'بزن بریم', 'Start playing': 'شروع بازی', 'Predict. Play. <b>Win.</b>': 'پیش‌بینی کن. بازی کن. <b>ببر.</b>',
   'Choose your language': 'زبانت را انتخاب کن',
   Language: 'زبان',
   'Try again': 'تلاش دوباره',

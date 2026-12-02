@@ -469,6 +469,7 @@ function hideSplash() {
   s.style.pointerEvents = 'none';
   s.classList.add('out'); setTimeout(() => (s.hidden = true), 700); // outro is CSS (style.css), same with or without GSAP
 }
+const PLANE = '<svg class="plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 3.6 2.9 10.7c-1.2.5-1.2 1.2-.2 1.5l4.7 1.5 1.8 5.6c.2.6.4.8.8.8.4 0 .6-.2.9-.5l2.3-2.2 4.7 3.5c.9.5 1.5.2 1.7-.8l3.1-14.7c.3-1.3-.5-1.9-1.3-1.5zM9.5 14.2l8.9-7.9-7.2 9-.3 3z" fill="currentColor"/></svg>';
 const seen = () => { try { return localStorage.getItem('pg_seen') === '1'; } catch { return true; } };
 
 (async function boot() {
@@ -515,6 +516,6 @@ const seen = () => { try { return localStorage.getItem('pg_seen') === '1'; } cat
     return;
   }
   if (seen() || activeGame || !S.user) return hideSplash();
-  $('#splashAct').innerHTML = `<button type="button" class="cta inline" id="start">${I.play}${t('START PLAYING')}</button>`;
+  $('#splashAct').innerHTML = `<button type="button" class="sp-start" id="start">${PLANE}<span>${t('Start playing')}</span>${I.chevron}</button>`;
   $('#start').onclick = () => { try { localStorage.setItem('pg_seen', '1'); } catch {} haptic('impactOccurred', 'medium'); hideSplash(); };
 })();
