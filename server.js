@@ -307,8 +307,8 @@ const tgSend = body => fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessa
 }).catch(e => console.error('sendMessage failed', e));
 
 const BOT_BUTTONS = {
-  en: { mines: '💣 Mines', penalty: '⚽ Penalty', hilo: '🃏 Higher or Lower', crash: '🚀 Crash', roulette: '🎡 Roulette', poop: '💩 Poop' },
-  fa: { mines: '💣 ماینز', penalty: '⚽ پنالتی', hilo: '🃏 بالاتر یا پایین‌تر', crash: '🚀 کرش', roulette: '🎡 رولت', poop: '💩 پوپ' },
+  en: { mines: '💎 Mines', penalty: '⚽ Penalty', hilo: '🃏 Higher or Lower', crash: '🚀 Crash', roulette: '🎡 Roulette', poop: '💩 Poop' },
+  fa: { mines: '💎 ماینز', penalty: '⚽ پنالتی', hilo: '🃏 بالاتر یا پایین‌تر', crash: '🚀 کرش', roulette: '🎡 رولت', poop: '💩 پوپ' },
 };
 // No game = the lobby. A game= already in APP_URL (left over from the Mines-only days) would send every button,
 // the lobby included, straight into that game, so it is always replaced.
@@ -325,8 +325,6 @@ const ASK_LANG = 'Choose your language\nزبانت را انتخاب کن';
 const BOT_TEXT = {
   en: {
     saved: 'Language set to English. You can change it any time with /language.',
-    welcome: n => `🎮 Plus Games — ${n} quick games, one wallet.\n\nYou start with 1,000 free coins. Pick a game:`,
-    welcomeMines: '💣 Mines — open safe tiles, dodge the bombs, cash out any time.\n\nYou start with 1,000 free coins.',
     lobby: '🏠 Open lobby',
     paid: 'Payment received. Your coins are in your wallet.',
     terms: 'Coin packs are digital goods paid with Telegram Stars or crypto and delivered to your wallet right away. Coins are only for playing inside Plus Games and cannot be withdrawn, sold or exchanged for money. If a purchase is refunded, its coins are removed from your wallet.',
@@ -335,8 +333,6 @@ const BOT_TEXT = {
   },
   fa: {
     saved: 'زبان بات فارسی شد ✅ هر وقت خواستی با /language عوضش کن.',
-    welcome: n => `🎮 به پلاس گیمز خوش آمدی!\n${n} بازی سریع و هیجان‌انگیز، همه با یک کیف پول.\n\n🎁 1,000 سکه رایگان هدیه گرفتی. یک بازی انتخاب کن:`,
-    welcomeMines: '💣 ماینز: خانه‌های امن را باز کن، به مین نخور و هر وقت خواستی جایزه‌ات را بگیر.\n\n🎁 1,000 سکه رایگان هدیه گرفتی.',
     lobby: '🏠 ورود به لابی بازی‌ها',
     paid: '✅ پرداخت انجام شد و سکه‌ها به کیف پولت اضافه شدند.',
     terms: 'بسته‌های سکه کالای دیجیتال‌اند. با Telegram Stars یا ارز دیجیتال پرداخت می‌شوند و بلافاصله به کیف پولت اضافه می‌شوند. سکه‌ها فقط برای بازی داخل پلاس گیمز هستند و قابل برداشت، فروش یا تبدیل به پول نیستند. اگر خریدی بازپرداخت شود، سکه‌های آن از کیف پولت کم می‌شود.',
@@ -349,16 +345,56 @@ const langOf = async uid => {
   return u?.lang ?? null;
 };
 const askLang = chat_id => tgSend({ chat_id, text: ASK_LANG, reply_markup: { keyboard: [[{ text: 'فارسی' }, { text: 'English' }]], resize_keyboard: true, one_time_keyboard: true } });
-function sendWelcome(chat_id, lang) {
+// The /start welcome: who we are, the games, the gifts, fairness, then the game buttons.
+// Numbers come from the real settings, so the text never promises more than the app gives.
+const htmlEsc = v => String(v).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const coins = n => (n / CENTS).toLocaleString('en-US');
+const GAME_LINES = {
+  en: { mines: '💎 <b>Mines</b> · open the safe tiles, dodge the mines', penalty: '⚽ <b>Penalty</b> · pick a corner and beat the keeper',
+    hilo: '🃏 <b>Higher or Lower</b> · call the next card', crash: '🚀 <b>Crash</b> · cash out before it blows', roulette: '🎡 <b>Roulette</b> · red, black or your lucky number', poop: '💩 <b>Poop</b> · the luckiest little poop' },
+  fa: { mines: '💎 <b>ماینز</b> · خانه‌های امن را باز کن، به مین نخور', penalty: '⚽ <b>پنالتی</b> · گوشه را انتخاب کن، دروازه‌بان را جا بگذار',
+    hilo: '🃏 <b>بالاتر یا پایین‌تر</b> · کارت بعدی را درست حدس بزن', crash: '🚀 <b>کرش</b> · قبل از انفجار جایزه‌ات را بگیر', roulette: '🎡 <b>رولت</b> · قرمز، سیاه یا عدد شانست', poop: '💩 <b>پوپ</b> · خوش‌شانس‌ترین بازی کوچک' },
+};
+function welcomeText(lang, name) {
+  const games = ENABLED.map(id => GAME_LINES[lang][id]).join('\n');
+  const start = coins(START_BALANCE), daily = coins(DAILY_STEPS.at(-1)), invite = coins(REF.signup + REF.active);
+  const who = name ? ` ${htmlEsc(name.slice(0, 32))}` : '';
+  return lang === 'fa' ? [
+    `👋 <b>سلام${who}، به پلاس گیمز خوش آمدی!</b>`,
+    'سریع‌ترین بازی‌های تلگرام، همه در یک اپ و با یک کیف پول. هر دور فقط چند ثانیه طول می‌کشد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
+    `🕹 <b>بازی‌ها</b>\n${games}`,
+    `🎁 <b>هدیه‌ها</b>\n• ${start} سکه رایگان برای شروع\n• جایزه روزانه تا ${daily} سکه، اگر هر روز سر بزنی\n• تا ${invite} سکه برای هر دوستی که دعوت کنی\n• هفته‌ای یک بار رتبه‌بندی برترین‌ها`,
+    '🔒 <b>منصفانه و قابل بررسی</b>\nنتیجه هر دور قبل از شروع با یک کد مخفی قفل می‌شود و بعد از بازی خودت می‌توانی آن را بررسی کنی.',
+    '<i>سکه‌ها مجازی‌اند و فقط برای بازی داخل پلاس گیمز هستند.</i>',
+    '👇 <b>یک بازی انتخاب کن یا وارد لابی شو:</b>',
+  ].join('\n\n') : [
+    `👋 <b>Hi${who}, welcome to Plus Games!</b>`,
+    'The fastest games on Telegram, all in one app with one wallet. Every round takes seconds, and you can collect your prize whenever you like.',
+    `🕹 <b>Games</b>\n${games}`,
+    `🎁 <b>Gifts</b>\n• ${start} free coins to start\n• A daily reward of up to ${daily} coins when you come back every day\n• Up to ${invite} coins for every friend you invite\n• A weekly leaderboard of the top players`,
+    '🔒 <b>Provably fair</b>\nEvery round is locked by a secret code before it starts, and you can check it yourself once it ends.',
+    '<i>Coins are virtual and only for playing inside Plus Games.</i>',
+    '👇 <b>Pick a game or open the lobby:</b>',
+  ].join('\n\n');
+}
+// The welcome banner in the player's language, served with the app (public/img/welcome-<lang>.jpg).
+const welcomePhoto = lang => new URL(`img/welcome-${lang}.jpg`, APP_URL).href;
+const visibleLength = html => html.replace(/<[^>]+>/g, '').replace(/&(lt|gt|amp);/g, '_').length;
+async function sendWelcome(chat_id, lang, name) {
   const T = BOT_TEXT[lang], buttons = ENABLED.map(id => ({ text: BOT_BUTTONS[lang][id], web_app: { url: appLink(id) } }));
-  return tgSend({
-    chat_id,
-    text: ENABLED.join() === 'mines' ? T.welcomeMines : T.welcome(ENABLED.length),
-    reply_markup: { inline_keyboard: [ // the lobby comes first: it is the main way in
-      ...(ENABLED.length > 1 ? [[{ text: T.lobby, web_app: { url: appLink() } }]] : []),
-      ...Array.from({ length: Math.ceil(buttons.length / 2) }, (_, i) => buttons.slice(i * 2, i * 2 + 2)),
-    ] },
-  });
+  const text = welcomeText(lang, name);
+  const reply_markup = { inline_keyboard: [ // the lobby comes first: it is the main way in
+    ...(ENABLED.length > 1 ? [[{ text: T.lobby, web_app: { url: appLink() } }]] : []),
+    ...Array.from({ length: Math.ceil(buttons.length / 2) }, (_, i) => buttons.slice(i * 2, i * 2 + 2)),
+  ] };
+  // banner first, the welcome as its caption with the buttons under it; a caption holds at most 1024 characters,
+  // so a longer welcome goes as its own message right after the picture
+  const fits = visibleLength(text) <= 1024;
+  try {
+    await tgApi(BOT_TOKEN, 'sendPhoto', { chat_id, photo: welcomePhoto(lang), ...(fits && { caption: text, parse_mode: 'HTML', reply_markup }) });
+    if (fits) return;
+  } catch (e) { console.error('welcome photo', e.message); } // no picture (Telegram could not fetch it): the text alone still welcomes
+  return tgSend({ chat_id, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup });
 }
 
 app.post('/bot', async (req, res) => {
@@ -391,13 +427,13 @@ app.post('/bot', async (req, res) => {
       await db.tx(q => ensureUser(q, msg.from));
       await db.query('UPDATE users SET lang=$2 WHERE id=$1', [msg.from.id, lang]);
       await tgSend({ chat_id, text: BOT_TEXT[lang].saved, reply_markup: { remove_keyboard: true } });
-      await sendWelcome(chat_id, lang);
+      await sendWelcome(chat_id, lang, msg.from.first_name);
     } else if (cmd === '/start' && APP_URL) {
       // /start ref_<id>: Telegram is the trusted source of who invited whom (webhook is secret-checked)
       const start = parseStart(msg.text.trim().split(/\s+/)[1]);
       await getDb().then(db => db.tx(q => ensureUser(q, msg.from, start)));
       const lang = await langOf(msg.from.id);
-      await (lang ? sendWelcome(chat_id, lang) : askLang(chat_id));
+      await (lang ? sendWelcome(chat_id, lang, msg.from.first_name) : askLang(chat_id));
     }
   } catch (e) { console.error('bot', e); }
   res.sendStatus(200);

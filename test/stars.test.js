@@ -12,12 +12,13 @@ const { PACKS } = await import('../lib/shop.js');
 const dbq = async (sql, p) => (await (await import('../lib/db.js')).getDb()).query(sql, p);
 
 const realFetch = globalThis.fetch, calls = [];
-let invoiceFails = false;
+let invoiceFails = false, photoFails = false;
 globalThis.fetch = async (url, opts) => {
   if (!String(url).startsWith('https://api.telegram.org/')) return realFetch(url, opts);
   const method = String(url).split('/').pop(), body = JSON.parse(opts.body);
   calls.push({ method, body });
   if (method === 'createInvoiceLink' && invoiceFails) return Response.json({ ok: false, description: 'down' });
+  if (method === 'sendPhoto' && photoFails) return Response.json({ ok: false, description: 'Bad Request: wrong file identifier/HTTP URL specified' });
   return Response.json({ ok: true, result: method === 'createInvoiceLink' ? `https://t.me/$invoice${calls.length}` : true });
 };
 
@@ -141,7 +142,8 @@ test('refund: takes the coins back once and never goes below zero', async () => 
 
 test('bot: /start asks the language once, the pick is saved and shared with the app', async () => {
   const c = client(), say = text => { calls.length = 0; return hook({ message: { text, chat: { id: c.uid }, from: { id: c.uid, first_name: 'L' } } }); };
-  const sent = () => calls.filter(x => x.method === 'sendMessage').map(x => x.body);
+  // a welcome is a photo with its text as the caption; treat both kinds of message alike
+  const sent = () => calls.filter(x => x.method === 'sendMessage' || x.method === 'sendPhoto').map(x => ({ ...x.body, text: x.body.text ?? x.body.caption }));
   await say('/start');
   assert.deepEqual(sent()[0].reply_markup.keyboard, [[{ text: 'فارسی' }, { text: 'English' }]]);
   assert.equal((await c('GET', '/state')).user.lang, null);
@@ -151,6 +153,10 @@ test('bot: /start asks the language once, the pick is saved and shared with the 
   const kb = sent()[1].reply_markup.inline_keyboard;
   assert.ok(kb.flat().some(b => b.text.includes('پنالتی')));
   assert.match(kb[0][0].text, /لابی/); // lobby first
+  assert.equal(sent()[1].parse_mode, 'HTML');
+  assert.equal(sent()[1].photo, 'https://example.test/img/welcome-fa.jpg'); // the Persian banner
+  assert.match(sent()[1].text, /سلام L، به پلاس گیمز خوش آمدی/);
+  assert.match(sent()[1].text, /1,000 سکه رایگان/);
   assert.equal(new URL(kb[0][0].web_app.url).searchParams.getAll('game').length, 0);
   assert.deepEqual(kb.flat().filter(b => b.text.includes('پنالتی')).map(b => new URL(b.web_app.url).searchParams.getAll('game')), [['penalty']]);
   assert.equal((await c('GET', '/state')).user.lang, 'fa');
@@ -159,8 +165,18 @@ test('bot: /start asks the language once, the pick is saved and shared with the 
   await say('/terms'); assert.match(sent()[0].text, /سکه/);
   await say('/language'); assert.ok(sent()[0].reply_markup.keyboard);
   assert.equal((await c('POST', '/lang', { lang: 'en' })).lang, 'en');
-  await say('/start'); assert.match(sent()[0].text, /Plus Games/);
+  await say('/start'); assert.match(sent()[0].text, /Plus Games/); assert.match(sent()[0].photo, /welcome-en\.jpg$/);
   assert.equal((await c('POST', '/lang', { lang: 'de' })).status, 400);
+});
+
+test('bot: if the welcome picture fails, the welcome text still arrives', async () => {
+  const c = client();
+  await c('POST', '/lang', { lang: 'fa' });
+  photoFails = true; calls.length = 0;
+  await hook({ message: { text: '/start', chat: { id: c.uid }, from: { id: c.uid, first_name: 'M' } } });
+  photoFails = false;
+  const msg = calls.find(x => x.method === 'sendMessage')?.body;
+  assert.match(msg.text, /پلاس گیمز/); assert.ok(msg.reply_markup.inline_keyboard.length);
 });
 
 test('webhook secret still guards payment updates', async () => {
