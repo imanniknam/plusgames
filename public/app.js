@@ -469,6 +469,10 @@ function hideSplash() {
   s.style.pointerEvents = 'none';
   s.classList.add('out'); setTimeout(() => (s.hidden = true), 700); // outro is CSS (style.css), same with or without GSAP
 }
+// Returning players skip the start button, but the entry screen still stays up long enough to be seen:
+// at least 2.2 s from opening, even when everything has already loaded. Taps (start, language) close it at once.
+const SPLASH_MIN_MS = 2200;
+const hideSplashSoon = () => setTimeout(hideSplash, Math.max(0, SPLASH_MIN_MS - performance.now()));
 const PLANE = '<svg class="plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 3.6 2.9 10.7c-1.2.5-1.2 1.2-.2 1.5l4.7 1.5 1.8 5.6c.2.6.4.8.8.8.4 0 .6-.2.9-.5l2.3-2.2 4.7 3.5c.9.5 1.5.2 1.7-.8l3.1-14.7c.3-1.3-.5-1.9-1.3-1.5zM9.5 14.2l8.9-7.9-7.2 9-.3 3z" fill="currentColor"/></svg>';
 const seen = () => { try { return localStorage.getItem('pg_seen') === '1'; } catch { return true; } };
 
@@ -515,7 +519,7 @@ const seen = () => { try { return localStorage.getItem('pg_seen') === '1'; } cat
     };
     return;
   }
-  if (seen() || activeGame || !S.user) return hideSplash();
+  if (seen() || activeGame || !S.user) return hideSplashSoon();
   $('#splashAct').innerHTML = `<button type="button" class="sp-start" id="start">${PLANE}<span>${t('Start playing')}</span>${I.chevron}</button>`;
   $('#start').onclick = () => { try { localStorage.setItem('pg_seen', '1'); } catch {} haptic('impactOccurred', 'medium'); hideSplash(); };
 })();
