@@ -357,13 +357,13 @@ const GAME_LINES = {
 };
 function welcomeText(lang, name) {
   const games = ENABLED.map(id => GAME_LINES[lang][id]).join('\n');
-  const start = coins(START_BALANCE), daily = coins(DAILY_STEPS.at(-1)), invite = coins(REF.signup + REF.active);
+  const start = coins(START_BALANCE), daily = coins(DAILY_STEPS.at(-1));
   const who = name ? ` ${htmlEsc(name.slice(0, 32))}` : '';
   return lang === 'fa' ? [
     `👋 <b>سلام${who}، به پلاس گیمز خوش آمدی!</b>`,
     'سریع‌ترین بازی‌های تلگرام، همه در یک اپ و با یک کیف پول. هر دور فقط چند ثانیه طول می‌کشد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
     `🕹 <b>بازی‌ها</b>\n${games}`,
-    `🎁 <b>هدیه‌ها</b>\n• ${start} سکه رایگان برای شروع\n• جایزه روزانه تا ${daily} سکه، اگر هر روز سر بزنی\n• تا ${invite} سکه برای هر دوستی که دعوت کنی\n• هفته‌ای یک بار رتبه‌بندی برترین‌ها`,
+    `🎁 <b>هدیه‌ها</b>\n• ${start} سکه رایگان برای شروع\n• جایزه روزانه تا ${daily} سکه، اگر هر روز سر بزنی\n• هفته‌ای یک بار رتبه‌بندی برترین‌ها`,
     '🔒 <b>منصفانه و قابل بررسی</b>\nنتیجه هر دور قبل از شروع با یک کد مخفی قفل می‌شود و بعد از بازی خودت می‌توانی آن را بررسی کنی.',
     '<i>سکه‌ها مجازی‌اند و فقط برای بازی داخل پلاس گیمز هستند.</i>',
     '👇 <b>یک بازی انتخاب کن یا وارد لابی شو:</b>',
@@ -371,7 +371,7 @@ function welcomeText(lang, name) {
     `👋 <b>Hi${who}, welcome to Plus Games!</b>`,
     'The fastest games on Telegram, all in one app with one wallet. Every round takes seconds, and you can collect your prize whenever you like.',
     `🕹 <b>Games</b>\n${games}`,
-    `🎁 <b>Gifts</b>\n• ${start} free coins to start\n• A daily reward of up to ${daily} coins when you come back every day\n• Up to ${invite} coins for every friend you invite\n• A weekly leaderboard of the top players`,
+    `🎁 <b>Gifts</b>\n• ${start} free coins to start\n• A daily reward of up to ${daily} coins when you come back every day\n• A weekly leaderboard of the top players`,
     '🔒 <b>Provably fair</b>\nEvery round is locked by a secret code before it starts, and you can check it yourself once it ends.',
     '<i>Coins are virtual and only for playing inside Plus Games.</i>',
     '👇 <b>Pick a game or open the lobby:</b>',
@@ -432,8 +432,7 @@ app.post('/bot', async (req, res) => {
       // /start ref_<id>: Telegram is the trusted source of who invited whom (webhook is secret-checked)
       const start = parseStart(msg.text.trim().split(/\s+/)[1]);
       await getDb().then(db => db.tx(q => ensureUser(q, msg.from, start)));
-      const lang = await langOf(msg.from.id);
-      await (lang ? sendWelcome(chat_id, lang, msg.from.first_name) : askLang(chat_id));
+      await askLang(chat_id); // the banner and the welcome follow the language pick
     }
   } catch (e) { console.error('bot', e); }
   res.sendStatus(200);
