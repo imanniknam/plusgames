@@ -160,12 +160,14 @@ test('bot: /start asks the language once, the pick is saved and shared with the 
   assert.equal(new URL(kb[0][0].web_app.url).searchParams.getAll('game').length, 0);
   assert.deepEqual(kb.flat().filter(b => b.text.includes('پنالتی')).map(b => new URL(b.web_app.url).searchParams.getAll('game')), [['penalty']]);
   assert.equal((await c('GET', '/state')).user.lang, 'fa');
-  await say('/start'); // already chose: straight to the games, in Persian
-  assert.equal(sent().length, 1); assert.match(sent()[0].text, /پلاس گیمز/);
+  await say('/start'); // every /start asks the language first, even after a pick; the banner waits for the answer
+  assert.equal(sent().length, 1); assert.ok(sent()[0].reply_markup.keyboard); assert.equal(sent()[0].photo, undefined);
+  assert.doesNotMatch((await (async () => { await say('فارسی'); return sent()[1].text; })()), /دعوت/); // no invite reward in the welcome
   await say('/terms'); assert.match(sent()[0].text, /سکه/);
   await say('/language'); assert.ok(sent()[0].reply_markup.keyboard);
   assert.equal((await c('POST', '/lang', { lang: 'en' })).lang, 'en');
-  await say('/start'); assert.match(sent()[0].text, /Plus Games/); assert.match(sent()[0].photo, /welcome-en\.jpg$/);
+  await say('English'); assert.match(sent()[1].text, /Plus Games/); assert.match(sent()[1].photo, /welcome-en\.jpg$/);
+  assert.doesNotMatch(sent()[1].text, /invite/i);
   assert.equal((await c('POST', '/lang', { lang: 'de' })).status, 400);
 });
 
@@ -173,9 +175,9 @@ test('bot: if the welcome picture fails, the welcome text still arrives', async 
   const c = client();
   await c('POST', '/lang', { lang: 'fa' });
   photoFails = true; calls.length = 0;
-  await hook({ message: { text: '/start', chat: { id: c.uid }, from: { id: c.uid, first_name: 'M' } } });
+  await hook({ message: { text: 'فارسی', chat: { id: c.uid }, from: { id: c.uid, first_name: 'M' } } });
   photoFails = false;
-  const msg = calls.find(x => x.method === 'sendMessage')?.body;
+  const msg = calls.filter(x => x.method === 'sendMessage').at(-1)?.body; // after the "language saved" note
   assert.match(msg.text, /پلاس گیمز/); assert.ok(msg.reply_markup.inline_keyboard.length);
 });
 
