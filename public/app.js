@@ -24,11 +24,12 @@ const ALL_GAMES = {
 const GAMES = {};
 const isGame = k => typeof k === 'string' && Object.hasOwn(GAMES, k);
 const RLABEL = { red: '🔴 Red', black: '⚫ Black', odd: 'Odd', even: 'Even' };
-const KIND = { signup: [I.spark, 'Welcome bonus'], bonus: [I.gift, 'Daily bonus'], referral: [I.users, 'Invite reward'], welcome: [I.users, 'Invited by a friend'], rescue: [I.gift, 'Rescue coins'], purchase: [I.cash, 'Coins purchased'], refund: [I.cash, 'Purchase refunded'] };
+const KIND = { deposit: [I.cash, 'Deposit'], bonus_grant: [I.gift, 'Bonus received'], bonus_convert: [I.spark, 'Bonus turned into cash'], bonus_forfeit: [I.gift, 'Bonus ended'] };
 
 let screen = null, mounted = null, activeGame = null, histFilter = '', openSheet = '', fairOpen = false;
-let shopPick = null, shopMethod = null, cryptoOrder = null; // shop: the pack being bought, the payment method opened ('stars' or a crypto network), and the crypto order whose wallet is on screen
+let depAmount = null, depMethod = null, cryptoOrder = null; // deposit: the amount picked, the crypto network opened, and the order whose wallet is on screen
 const UNIT = { trc20: 'USDT', bep20: 'USDT', trx: 'TRX' };
+const usd = n => ltr(`$${fmt(n)}`);
 
 // the server works out the level (/profile: level, xp, from, to); this only turns it into a progress bar
 const level = p => ({ lv: p.level, xp: p.xp, hi: p.to, pct: Math.min(100, ((p.xp - p.from) / (p.to - p.from)) * 100) });
@@ -50,12 +51,12 @@ const nativeBack = !!tg?.initData || (!!tg?.BackButton && tg.isVersionAtLeast?.(
 function go(to) {
   mounted?.destroy(); mounted = null;
   screen = to;
-  const root = $('#screen'), inGame = isGame(to), sub = inGame || to === 'top' || to === 'invites' || to === 'shop';
+  const root = $('#screen'), inGame = isGame(to), sub = inGame || to === 'top' || to === 'invites' || to === 'deposit';
   root.innerHTML = '';
   // inside Telegram the header already has a native back arrow; a second one only crowds the screen
   $('#back').hidden = !sub || nativeBack;
   if (tg?.BackButton) sub ? tg.BackButton.show() : tg.BackButton.hide();
-  document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (inGame ? 'home' : to === 'top' || to === 'invites' ? 'profile' : to === 'shop' ? 'wallet' : to)));
+  document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (inGame ? 'home' : to === 'top' || to === 'invites' ? 'profile' : to === 'deposit' ? 'wallet' : to)));
   document.body.classList.toggle('in-game', inGame); // game screens fit the viewport exactly: no page scroll
   scrollTo(0, 0);
   if (!inGame) {
@@ -76,20 +77,21 @@ function go(to) {
   fx.enter(root.querySelector('.ghead'), { x: -24, y: 0 });
 }
 // Show the screen at once and refresh the state behind it (one round trip can take a second on a slow network).
-// Only home shows state-derived bits (resume badge, bonus timer), so only home re-renders when that changes.
+// Home and wallet show state-derived bits (resume badge, bonus progress), so they re-render when that changes.
+const stateKey = () => `${activeGame?.id}|${S.user?.balance}|${S.user?.bonusInfo?.wagered}|${S.user?.deposited}`;
 function nav(to) {
   go(to);
-  const before = `${activeGame?.id}|${S.user?.bonusAt}`;
-  loadState().then(() => { if (screen === to && to === 'home' && `${activeGame?.id}|${S.user.bonusAt}` !== before) RENDER.home(); }).catch(() => {});
+  const before = stateKey();
+  loadState().then(() => { if (screen === to && (to === 'home' || to === 'wallet') && stateKey() !== before) RENDER[to](); }).catch(() => {});
 }
 const back = () => {
   haptic('impactOccurred', 'light');
-  if (screen === 'shop' && shopPick) { // inside the checkout: one step back (payment page -> methods -> packs); an open crypto order stays valid
-    if (shopMethod || cryptoOrder) shopMethod = cryptoOrder = null; else shopPick = null;
-    return RENDER.shop();
+  if (screen === 'deposit' && depAmount) { // inside the checkout: one step back (payment page -> methods -> amounts); an open crypto order stays valid
+    if (depMethod || cryptoOrder) depMethod = cryptoOrder = null; else depAmount = null;
+    return RENDER.deposit();
   }
-  shopPick = shopMethod = cryptoOrder = null;
-  nav(screen === 'top' || screen === 'invites' ? 'profile' : screen === 'shop' ? 'wallet' : 'home');
+  depAmount = depMethod = cryptoOrder = null;
+  nav(screen === 'top' || screen === 'invites' ? 'profile' : screen === 'deposit' ? 'wallet' : 'home');
 };
 $('#back').onclick = back;
 tg?.BackButton?.onClick(back);
@@ -103,8 +105,29 @@ $('#nav').onclick = e => {
 $('#plus').onclick = () => S.user && go('wallet');
 
 // ---------- shared bits ----------
-const bonusLeft = () => S.user.bonusAt - Date.now();
-const bonusLabel = () => { const l = bonusLeft(); return l <= 0 ? ltr(`+${fmt(S.user.bonusNext)}`) : t('{h}h {m}m', { h: fmt(Math.floor(l / 3.6e6)), m: fmt(Math.floor(l % 3.6e6 / 6e4)) }); };
+// The active bonus: how much of its wagering is done, and how long it has left.
+function bonusCard() {
+  const b = S.user.bonusInfo;
+  if (!b) return '';
+  const pct = Math.min(100, (b.wagered / b.required) * 100), days = Math.max(0, Math.ceil((b.expiresAt - Date.now()) / 864e5));
+  return `<div class="panel bonus-card">
+      <div class="bonus-top"><span>${I.gift}<b>${t('Bonus {n}', { n: usd(S.user.bonus) })}</b></span><small>${t('{d} days left', { d: fmt(days) })}</small></div>
+      <div class="xpbar"><i style="width:${pct}%"></i></div>
+      <small>${t('Wagered {a} of {b}', { a: usd(b.wagered), b: usd(b.required) })}</small>
+      <p class="muted">${t('Bets of up to {m} while the bonus is active. When the wagering is done, your bonus becomes cash (up to {c}).', { m: usd(b.maxBet), c: usd(b.maxConvert) })}</p>
+    </div>`;
+}
+// Before the first deposit: the welcome offer, with its main terms right on the card.
+function firstBonusPromo() {
+  if (S.user.deposited) return '';
+  const F = S.config.firstBonus;
+  return `<div class="promo daily">
+      <div><small>${t('Welcome offer')}</small><b>${t('{p}% bonus on your<br>first deposit', { p: fmt(F.pct) })}</b>
+        <small class="terms">${t('Up to {m}. Deposit at least {d}. Bet {w}x the bonus within {n} days to turn it into cash.', { m: usd(F.max), d: usd(F.minDeposit), w: fmt(F.wagerX), n: fmt(F.days) })}</small>
+        <button type="button" class="claim" data-act="deposit">${t('Deposit now')}</button></div>
+      <span class="promo-art">${I.gift}</span>
+    </div>`;
+}
 // avatar ringed by level progress, with the level number on a gold badge; filled in once /profile answers
 const avatar = () => `<span class="ava" data-ava><span class="avatar">${esc((S.user.name || 'P')[0].toUpperCase())}</span><span class="lv-badge" data-lvn>…</span></span>`;
 function showLevel(L) {
@@ -115,60 +138,20 @@ function showLevel(L) {
   });
 }
 const signed = n => ltr(`${n >= 0 ? '+' : '−'}${fmt(Math.abs(n))}`);
+const signedUsd = n => ltr(`${n >= 0 ? '+' : '−'}$${fmt(Math.abs(n))}`);
 
-async function claimBonus() {
-  try {
-    const r = await api('/bonus', {});
-    setBalance(r.balance); Object.assign(S.user, { bonusAt: r.bonusAt, bonusDay: r.bonusDay, bonusNext: r.bonusNext });
-    haptic('notificationOccurred', 'success'); toast(t('+{n} coins! Tomorrow: +{m}', { n: fmt(r.amount), m: fmt(r.bonusNext) }));
-  } catch (e) { toast(e.message); await loadState().catch(() => {}); }
-  RENDER[screen]?.();
-}
-async function rescue() {
-  try {
-    const r = await api('/rescue', {});
-    setBalance(r.balance); S.user.rescue = r.rescue;
-    haptic('notificationOccurred', 'success'); toast(t('+{n} coins to get you playing again', { n: fmt(S.config.rescue) }));
-  } catch (e) { toast(e.message); await loadState().catch(() => {}); }
-  RENDER[screen]?.();
-}
-let buying = false;
-async function buyPack(el) { // Telegram Stars
-  if (buying) return;
-  if (!tg?.initData || !tg.isVersionAtLeast?.('6.1')) return toast('Open Plus Games in Telegram to buy coins');
-  buying = true; el.classList.add('busy'); haptic('impactOccurred', 'medium');
-  try {
-    const { id, link } = await api('/shop/invoice', { pack: shopPick });
-    tg.openInvoice(link, async status => {
-      buying = false; el.classList.remove('busy');
-      if (status === 'failed') return toast('Payment failed. You were not charged.');
-      if (status !== 'paid') return;
-      toast('Payment received. Adding your coins…');
-      // the webhook credits the coins; give it a moment, then fall back to the wallet refresh
-      for (let i = 0; i < 12; i++) {
-        const p = await api(`/shop/purchase/${id}`).catch(() => null);
-        if (p?.status === 'paid') {
-          setBalance(p.balance); haptic('notificationOccurred', 'success');
-          return toast(t('+{n} coins added', { n: fmt(p.coins) }));
-        }
-        await new Promise(r => setTimeout(r, 1000));
-      }
-      toast('Your coins will appear in a moment');
-    });
-  } catch (e) { buying = false; el.classList.remove('busy'); toast(e.message); }
-}
-// ---- crypto: the server opens a gateway transaction and hands back the wallet to pay into; we only watch its status ----
+// ---- crypto deposit: the server opens a gateway transaction and hands back the wallet to pay into; we only watch its status ----
 const safeImg = s => (/^(https:\/\/|data:image\/)/.test(s ?? '') ? s : /^[A-Za-z0-9+/=]{200,}$/.test(s ?? '') ? `data:image/png;base64,${s}` : null);
 async function payCrypto(net) { // the payment page is already open ("preparing"); this fetches the wallet and swaps it in
-  const pack = shopPick;
+  const amount = depAmount;
   try {
-    const o = await api('/crypto/order', { pack, network: net });
-    if (screen !== 'shop' || shopPick !== pack || shopMethod !== net) return; // the player went back meanwhile; the order is reused next time
+    const o = await api('/crypto/order', { amount, network: net });
+    if (screen !== 'deposit' || depAmount !== amount || depMethod !== net) return; // the player went back meanwhile; the order is reused next time
     cryptoOrder = o;
-    RENDER.shop(); watchOrder(o.id);
+    RENDER.deposit(); watchOrder(o.id);
   } catch (e) {
     toast(e.message);
-    if (screen === 'shop' && shopMethod === net) { shopMethod = null; RENDER.shop(); }
+    if (screen === 'deposit' && depMethod === net) { depMethod = null; RENDER.deposit(); }
   }
 }
 function showOrderStatus(o) {
@@ -182,8 +165,8 @@ async function checkOrder(id, manual) {
     if (cryptoOrder?.id !== id) return;
     cryptoOrder = o;
     if (o.status === 'paid') {
-      cryptoOrder = shopPick = shopMethod = null; setBalance(o.balance); haptic('notificationOccurred', 'success');
-      toast(t('+{n} coins added', { n: fmt(o.coins) })); return nav('wallet');
+      cryptoOrder = depAmount = depMethod = null; setBalance(o.balance); haptic('notificationOccurred', 'success');
+      toast(t('{n} deposited', { n: usd(o.usd) })); return nav('wallet');
     }
     showOrderStatus(o);
     if (manual) toast('Not received yet. It can take a few minutes.');
@@ -194,7 +177,7 @@ function watchOrder(id) {
   (async function loop() {
     for (let i = 0; i < 360; i++) { // every 5 seconds for up to 30 minutes
       await new Promise(r => setTimeout(r, 5000));
-      if (run !== polling || screen !== 'shop' || cryptoOrder?.id !== id || cryptoOrder.status !== 'pending') return;
+      if (run !== polling || screen !== 'deposit' || cryptoOrder?.id !== id || cryptoOrder.status !== 'pending') return;
       if (!document.hidden) await checkOrder(id);
     }
   })();
@@ -203,7 +186,8 @@ const copyText = txt => navigator.clipboard?.writeText(txt).then(() => toast('Co
 function invite() {
   if (!S.config.bot) return toast('Invites are not available yet');
   const link = `https://t.me/${S.config.bot}?start=ref_${S.user.id}`;
-  const text = t('🎮 Play {games} with me! You get {n} free coins.', { games: Object.values(GAMES).map(m => t(m.name)).join(LANG === 'fa' ? '، ' : ', '), n: fmt(1000 + S.config.referral.welcome) });
+  const F = S.config.firstBonus;
+  const text = t('🎮 Play {games} with me! Your first deposit gets a {p}% bonus, up to {m}.', { games: Object.values(GAMES).map(m => t(m.name)).join(LANG === 'fa' ? '، ' : ', '), p: fmt(F.pct), m: `$${fmt(F.max)}` });
   const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
   if (tg?.openTelegramLink) tg.openTelegramLink(share);
   else navigator.clipboard?.writeText(link).then(() => toast('Invite link copied'));
@@ -228,7 +212,7 @@ function gameRow(g) {
     : g.game === 'crash' ? `crashed ${g.crash.toFixed(2)}x${g.won ? ` · out ${x}` : ''}`
     : `${g.type === 'number' ? '#' + g.pick : RLABEL[g.type]} · landed ${g.number}`;
   return `<li class="row panel"><span class="gi c-${g.game}">${m.icon}</span>
-    <div class="mid"><b>${t(m.name)}</b><small>${detail} · ${t('bet {n}', { n: fmt(g.bet) })}</small></div>
+    <div class="mid"><b>${t(m.name)}</b><small>${detail} · ${t('bet {n}', { n: usd(g.bet) })}</small></div>
     <div class="end"><span class="${g.won ? 'pos' : 'neg'}">${t(g.won ? 'Win' : 'Lose')} ${signed(g.net)}</span><small>${ago(g.createdAt)}</small></div></li>`;
 }
 const listError = e => { const l = $('[data-list]'); if (l) l.innerHTML = `<li class="empty">${esc(t(e.message))}</li>`; };
@@ -240,14 +224,7 @@ const RENDER = {
       <div class="hello panel">${avatar()}
         <b class="hello-name"><bdi>${esc(S.user.name || t('Player'))}</bdi></b>
         <div class="lvl" data-lvl><b>&nbsp;</b><small>&nbsp;</small></div></div>
-      ${S.user.rescue?.available ? `<div class="promo rescue"><div><small>${t('Out of coins?')}</small><b>${t("Here's {n}<br>to keep playing", { n: fmt(S.config.rescue) })}</b>
-          <button type="button" class="claim" data-act="rescue">${t('Get +{n}', { n: fmt(S.config.rescue) })}</button></div><span class="promo-art">${I.spark}</span></div>` : ''}
-      <div class="promo daily">
-        <div><small>${t('Daily reward · day {d} of 7', { d: fmt(S.user.bonusDay) })}</small><b>${t('Free coins<br>every day')}</b>
-          <div class="streak" aria-label="${t('Daily reward · day {d} of 7', { d: fmt(S.user.bonusDay) })}">${S.config.dailySteps.map((v, d) => `<i class="${d < S.user.bonusDay - (bonusLeft() > 0 ? 0 : 1) ? 'done' : ''} ${d === S.user.bonusDay - 1 ? 'now' : ''}">${fmt(v)}</i>`).join('')}</div>
-          <button type="button" class="claim" data-act="bonus" ${bonusLeft() > 0 ? 'disabled' : ''}>${bonusLeft() > 0 ? t('Next in {t}', { t: bonusLabel() }) : t('Claim +{n}', { n: fmt(S.user.bonusNext) })}</button></div>
-        <span class="promo-art">${I.gift}</span>
-      </div>
+      ${firstBonusPromo()}${bonusCard()}
       <div class="quick">
         <button type="button" class="panel" data-act="top">${I.trophy}<span>${t('Leaderboard')}</span></button>
       </div>
@@ -280,11 +257,10 @@ const RENDER = {
       <div class="sec-title" style="margin-top:4px">${t('Wallet')}</div>
       <div class="balance-card panel neon"><small>${t('Your balance')}</small>
         <div class="big">${COIN}<span>${fmt(S.user.balance)}</span></div>
-        <div class="acts">
-          <button type="button" class="btn-green" data-act="bonus" ${bonusLeft() > 0 ? 'disabled' : ''}>${I.gift}${t('Daily {t}', { t: bonusLabel() })}</button>
-        </div>
-        ${S.user.rescue?.available ? `<button type="button" class="btn-green wide" data-act="rescue">${I.spark}${t('Out of coins? Get +{n}', { n: fmt(S.config.rescue) })}</button>` : ''}
-        <button type="button" class="play buy" data-act="shop">${I.cash}${t('Buy coins')}</button></div>
+        <div class="split"><span><small>${t('Cash')}</small><b>${usd(S.user.cash)}</b></span><span><small>${t('Bonus')}</small><b>${usd(S.user.bonus)}</b></span></div>
+        <button type="button" class="play buy" data-act="deposit">${I.cash}${t('Deposit')}</button>
+        <button type="button" class="btn2 wide" disabled>${t('Withdraw · coming soon')}</button></div>
+      ${firstBonusPromo()}${bonusCard()}
       <div class="sec-title">${t('Transactions')}</div>
       <ul class="list" data-list><li class="empty">${t('Loading…')}</li></ul>`;
     try {
@@ -292,9 +268,10 @@ const RENDER = {
       $('[data-list]').innerHTML = items.map(x => {
         const [icon, label] = KIND[x.kind] ? [KIND[x.kind][0], t(KIND[x.kind][1])]
           : [ALL_GAMES[x.game]?.icon ?? '🎮', `${t(ALL_GAMES[x.game]?.name ?? 'Game')} · ${t(x.kind === 'win' ? 'win' : x.amount > 0 ? 'bet lowered' : 'bet')}`];
+        const w = t(x.wallet === 'bonus' ? 'Bonus' : 'Cash');
         return `<li class="row panel"><span class="gi c-${x.game ?? 'poop'}">${icon}</span>
-          <div class="mid"><b>${label}</b><small>${ago(x.at)}</small></div>
-          <div class="end"><span class="${x.amount >= 0 ? 'pos' : 'neg'}">${signed(x.amount)}</span><small>${t('bal {n}', { n: fmt(x.balance) })}</small></div></li>`;
+          <div class="mid"><b>${label}</b><small>${w} · ${ago(x.at)}</small></div>
+          <div class="end"><span class="${x.amount >= 0 ? 'pos' : 'neg'}">${signedUsd(x.amount)}</span><small>${t('{w} {n}', { w, n: usd(x.balance) })}</small></div></li>`;
       }).join('') || `<li class="empty">${t('No transactions yet')}</li>`;
     } catch (e) { listError(e); }
   },
@@ -313,7 +290,7 @@ const RENDER = {
   async profile() {
     const sheet = {
       fair: `<p>${t("Every round's result is fixed by a secret seed <b>before</b> you play. You see its SHA-256 fingerprint up front; when the round ends the seed is revealed.")}</p><p>${t('Open "Provably fair" under any game and tap <b>Verify</b>: your phone recomputes the result from the seed.')}</p>`,
-      help: `${Object.values(GAMES).map(m => `<p>${m.icon.length < 4 ? m.icon + ' ' : ''}${t(m.help)}</p>`).join('')}<p>${t('Bets are 10, 50 or 100 coins. Coins are virtual and have no cash value.')}</p>`,
+      help: `${Object.values(GAMES).map(m => `<p>${m.icon.length < 4 ? m.icon + ' ' : ''}${t(m.help)}</p>`).join('')}<p>${t('Bets are {bets}. You play with real US dollars: 21+ only. Play responsibly.', { bets: S.config.bets.map(b => `$${fmt(b)}`).join(', ') })}</p>`,
       lang: `<div class="lang-row">${langButtons()}</div>`,
     };
     const item = (k, icon, label) => `<button type="button" class="panel" data-sheet="${k}" aria-expanded="${openSheet === k}"><span>${icon}</span>${label}<span class="chev">${I.chevron}</span></button>
@@ -337,7 +314,7 @@ const RENDER = {
       $('[data-xp]').innerHTML = `<div class="xpbar"><i style="width:${L.pct}%"></i></div><small>${t('Level {n}', { n: fmt(L.lv) })} · <bdi dir="ltr">${fmt(L.xp)} / ${fmt(L.hi)} XP</bdi></small>`;
       $('[data-stats]').innerHTML = [
         [fmt(p.rounds), 'Rounds'], [p.rounds ? fmt(Math.round((p.wins / p.rounds) * 100)) + '%' : '—', 'Win rate'],
-        [`<span class="${p.net >= 0 ? 'pos' : 'neg'}">${signed(p.net)}</span>`, 'Net'], [p.best ? p.best.toFixed(2) + 'x' : '—', 'Best'],
+        [`<span class="${p.net >= 0 ? 'pos' : 'neg'}">${signedUsd(p.net)}</span>`, 'Net'], [p.best ? p.best.toFixed(2) + 'x' : '—', 'Best'],
       ].map(([v, l]) => `<div class="panel"><b>${v}</b><small>${t(l)}</small></div>`).join('');
     } catch {}
   },
@@ -347,31 +324,34 @@ const RENDER = {
     $('#screen').innerHTML = `
       <div class="sec-title" style="margin-top:4px">${t('Invite friends')}</div>
       <div class="panel invite-card">
-        <p>${t('Your friend gets <b>+{w}</b> coins on top of the usual 1,000. You get <b>+{s}</b> when they join, and <b>+{a}</b> once they have played {r} rounds on {d} different days within {x} days.',
-          { w: fmt(R.welcome), s: fmt(R.signup), a: fmt(R.active), r: fmt(R.rounds), d: fmt(R.days), x: fmt(R.windowDays) })}</p>
+        <p>${t('You get a <b>{r}</b> bonus when a friend deposits at least {d} and plays it through within {x} days of joining. Your friend gets the usual first-deposit bonus.',
+          { r: usd(R.reward), d: usd(R.minDeposit), x: fmt(R.windowDays) })}</p>
         <button type="button" class="play" data-act="invite">${I.users}${t('Share my link')}</button>
       </div>
       <div class="sec-title">${t('Your friends')}</div>
       <ul class="list" data-list><li class="empty">${t('Loading…')}</li></ul>`;
     try {
       const { items } = await api('/referrals');
-      const label = f => f.status === 'active' ? `<span class="pos">${t('+{n} earned', { n: fmt(R.active) })}</span>` : f.status === 'expired' ? `<span class="muted">${t('Expired')}</span>`
-        : `<span class="muted">${t('{n}/{m} rounds', { n: fmt(f.rounds), m: fmt(R.rounds) })}</span>`;
+      const label = f => f.status === 'active' ? `<span class="pos">${t('{n} bonus earned', { n: usd(R.reward) })}</span>` : f.status === 'expired' ? `<span class="muted">${t('Expired')}</span>`
+        : `<span class="muted">${t(f.deposited ? 'Deposited · playing' : 'No deposit yet')}</span>`;
       $('[data-list]').innerHTML = items.map(f => `<li class="row panel"><span class="gi">${I.users}</span>
         <div class="mid"><b>${esc(f.name)}</b><small>${t('joined {t}', { t: ago(f.at) })}${f.rewarded ? '' : t(' · over the monthly limit')}</small></div>
         <div class="end">${label(f)}</div></li>`).join('') || `<li class="empty">${t('No friends yet: share your link!')}</li>`;
     } catch (e) { listError(e); }
   },
 
-  // Coin packs paid with Telegram Stars or crypto: packs -> how to pay -> (crypto) wallet to pay into
-  shop() {
-    const pack = S.config.shop.find(p => p.id === shopPick);
-    if (pack && cryptoOrder) {
+  // Deposits in dollars, paid with crypto: amount -> network -> wallet to pay into
+  deposit() {
+    const F = S.config.firstBonus, D = S.config.deposit;
+    // what the player will get: the deposit, plus the first-deposit bonus while it is still ahead of them
+    const gets = a => !S.user.deposited && a >= F.minDeposit ? Math.min(F.max, (a * F.pct) / 100) : 0;
+    const sumOf = a => `<div class="pay-sum"><b>${usd(a)}</b>${gets(a) ? ` · <span class="pos">${t('+{n} bonus', { n: usd(gets(a)) })}</span>` : ''}</div>`;
+    if (depAmount && cryptoOrder) {
       const o = cryptoOrder, qr = safeImg(o.qr), unit = UNIT[o.network] ?? '';
       $('#screen').innerHTML = `
         <div class="sec-title" style="margin-top:4px">${t('Pay with {m}', { m: o.label })}</div>
         <div class="panel pay-box">
-          <div class="pay-sum"><b>${fmt(o.coins)}</b> ${t('coins')} · $${o.usd.toFixed(2)}</div>
+          ${sumOf(o.usd)}
           ${qr ? `<img class="pay-qr" src="${esc(qr)}" alt="QR" width="168" height="168">` : ''}
           ${o.amount ? `<p>${t('Send exactly {a} {u} on the {n} network.', { a: `<b class="amt">${esc(o.amount)}</b>`, u: unit, n: `<b>${esc(o.label)}</b>` })}</p>` : `<p>${t('Send ${a} on the {n} network.', { a: o.usd.toFixed(2), n: `<b>${esc(o.label)}</b>` })}</p>`}
           <small class="muted">${t('Wallet address')}</small>
@@ -380,58 +360,46 @@ const RENDER = {
           <div class="pay-status"><i class="spin"></i><span data-pay-status>${t(o.status === 'expired' ? 'This payment expired. Start a new one.' : 'Waiting for your payment…')}</span></div>
           <button type="button" class="btn-green wide" data-act="check">${t('I have paid')}</button>
         </div>
-        <p class="note center">${t('Coins are added automatically once the payment is confirmed. Send only on the network shown above.')}</p>`;
+        <p class="note center">${t('Your dollars are added automatically once the payment is confirmed. Send only on the network shown above.')}</p>`;
       return;
     }
-    if (pack) {
-      const sum = `<div class="pay-sum"><b>${fmt(pack.coins)}</b> ${t('coins')}${pack.bonus ? ` · <span class="pos">${t('+{n}% bonus', { n: fmt(pack.bonus) })}</span>` : ''}</div>`;
-      const net = S.config.crypto.find(n => n.id === shopMethod);
-      if (shopMethod === 'stars') { // Telegram Stars page
-        $('#screen').innerHTML = `
-          <div class="sec-title" style="margin-top:4px">${t('Pay with {m}', { m: t('Telegram Stars') })}</div>
-          <div class="panel pay-box">${sum}
-            <p>${t('You pay {n} Stars. Telegram opens its own secure payment window.', { n: `<b class="amt">${fmt(pack.stars)}</b>` })}</p>
-            <button type="button" class="play" data-act="pay-stars-go">${I.star}${t('Pay {n} Stars', { n: fmt(pack.stars) })}</button>
-          </div>`;
-        return;
-      }
+    if (depAmount) {
+      const net = S.config.crypto.find(n => n.id === depMethod);
       if (net) { // crypto page while the wallet is being prepared
         $('#screen').innerHTML = `
           <div class="sec-title" style="margin-top:4px">${t('Pay with {m}', { m: net.label })}</div>
-          <div class="panel pay-box">${sum}<div class="pay-status"><i class="spin"></i><span>${t('Preparing your payment…')}</span></div></div>`;
+          <div class="panel pay-box">${sumOf(depAmount)}<div class="pay-status"><i class="spin"></i><span>${t('Preparing your payment…')}</span></div></div>`;
         return;
       }
-      // crypto first: it is the main way to pay; Stars is one more option, not the default
       $('#screen').innerHTML = `
         <div class="sec-title" style="margin-top:4px">${t('Choose how to pay')}</div>
-        <div class="panel pay-box">${sum}</div>
+        <div class="panel pay-box">${sumOf(depAmount)}</div>
         <div class="methods">
-          ${S.config.crypto.map(n => `<button type="button" class="panel method" data-act="pay-crypto" data-net="${n.id}">${I.cash}<span>${esc(n.label)}</span><b>$${pack.usd.toFixed(2)}</b><span class="chev">${I.chevron}</span></button>`).join('')}
-          <button type="button" class="panel method" data-act="pay-stars">${I.star}<span>${t('Telegram Stars')}</span><b>${fmt(pack.stars)} ★</b><span class="chev">${I.chevron}</span></button>
+          ${S.config.crypto.map(n => `<button type="button" class="panel method" data-act="pay-crypto" data-net="${n.id}">${I.cash}<span>${esc(n.label)}</span><b>${usd(depAmount)}</b><span class="chev">${I.chevron}</span></button>`).join('')
+            || `<p class="note center">${t('Deposits are not available right now.')}</p>`}
         </div>`;
       return;
     }
-    const usd = S.config.crypto.length > 0; // packs are priced in dollars when crypto is on; Stars only shows up as a payment method
     $('#screen').innerHTML = `
-      <div class="sec-title" style="margin-top:4px">${t('Buy coins')}</div>
-      <div class="packs">${S.config.shop.map((p, i) => `
-        <div class="pack panel ${p.tag ? 'hot' : ''}">
-          ${p.tag ? `<span class="tag">${t(p.tag)}</span>` : ''}
-          <span class="pack-art">${COIN.repeat(Math.min(3, i + 1))}</span>
-          <b>${fmt(p.coins)}</b><small>${t('coins')}</small>
-          ${p.bonus ? `<span class="bonus">${t('+{n}% bonus', { n: fmt(p.bonus) })}</span>` : '<span class="bonus muted">&nbsp;</span>'}
-          ${usd ? `<span class="price usd">$${p.usd.toFixed(2)}</span>` : `<span class="price">${I.star}${fmt(p.stars)}</span>`}
-          <button type="button" class="btn-green buy-btn" data-pack="${p.id}" aria-label="${t('Buy')} ${fmt(p.coins)} ${t('coins')}">${t('Buy')}</button>
-        </div>`).join('')}</div>`;
+      <div class="sec-title" style="margin-top:4px">${t('Deposit')}</div>
+      ${S.user.deposited ? '' : `<p class="note">${t('Your first deposit gets a {p}% bonus, up to {m}.', { p: fmt(F.pct), m: usd(F.max) })}</p>`}
+      <div class="packs">${D.presets.map(a => `
+        <div class="pack panel ${gets(a) === F.max ? 'hot' : ''}">
+          ${gets(a) === F.max ? `<span class="tag">${t('Full bonus')}</span>` : ''}
+          <b>${usd(a)}</b>
+          ${gets(a) ? `<span class="bonus">${t('+{n} bonus', { n: usd(gets(a)) })}</span>` : '<span class="bonus muted">&nbsp;</span>'}
+          <button type="button" class="btn-green buy-btn" data-amount="${a}">${t('Deposit')}</button>
+        </div>`).join('')}</div>
+      <p class="note center">${t('From {a} to {b} per deposit. Real-money play is for 21+ only.', { a: usd(D.min), b: usd(D.max) })}</p>`;
   },
 
   async top() {
-    $('#screen').innerHTML = `<div class="sec-title" style="margin-top:4px">${t('🏆 This week')} <small class="muted">${t('by virtual profit · resets Saturday')}</small></div><ol class="list" data-list><li class="empty">${t('Loading…')}</li></ol>`;
+    $('#screen').innerHTML = `<div class="sec-title" style="margin-top:4px">${t('🏆 This week')} <small class="muted">${t('by profit · resets Saturday')}</small></div><ol class="list" data-list><li class="empty">${t('Loading…')}</li></ol>`;
     try {
       const { top } = await api('/leaderboard');
       $('[data-list]').innerHTML = top.map((p, i) => `<li class="row panel ${p.me ? 'me' : ''}"><span class="gi">${['🥇', '🥈', '🥉'][i] ?? fmt(i + 1)}</span>
         <div class="mid"><b>${esc(p.name)}${p.me ? t(' (you)') : ''}</b><small>${t('{n} rounds', { n: fmt(p.games) })}</small></div>
-        <div class="end"><span class="${p.profit >= 0 ? 'pos' : 'neg'}">${signed(p.profit)}</span></div></li>`).join('') || `<li class="empty">${t('No players yet')}</li>`;
+        <div class="end"><span class="${p.profit >= 0 ? 'pos' : 'neg'}">${signedUsd(p.profit)}</span></div></li>`).join('') || `<li class="empty">${t('No players yet')}</li>`;
     } catch (e) { listError(e); }
   },
 };
@@ -443,21 +411,17 @@ $('#screen').addEventListener('click', e => {
   const lang = e.target.closest('[data-lang]');
   if (lang) { openSheet = ''; return chooseLang(lang.dataset.lang); }
   if (card) { haptic('impactOccurred', 'light'); return go(card.dataset.go); }
-  const pack = e.target.closest('[data-pack]');
-  if (pack) { haptic('impactOccurred', 'light'); shopPick = pack.dataset.pack; shopMethod = cryptoOrder = null; return RENDER.shop(); }
+  const amt = e.target.closest('[data-amount]');
+  if (amt) { haptic('impactOccurred', 'light'); depAmount = Number(amt.dataset.amount); depMethod = cryptoOrder = null; return RENDER.deposit(); }
   const addr = e.target.closest('[data-copy]');
   if (addr && !addr.dataset.act) return copyText(addr.dataset.copy);
   if (f) { histFilter = f.dataset.filter; haptic('selectionChanged'); return RENDER.history(); }
   if (sh) { openSheet = openSheet === sh.dataset.sheet ? '' : sh.dataset.sheet; return RENDER.profile(); }
   if (!act || act.disabled) return;
-  if (act.dataset.act === 'bonus') { act.disabled = true; return claimBonus(); }
   if (act.dataset.act === 'invite') return invite();
-  if (act.dataset.act === 'rescue') { act.disabled = true; return rescue(); }
   if (act.dataset.act === 'invites') return go('invites');
-  if (act.dataset.act === 'shop') { haptic('impactOccurred', 'light'); shopPick = shopMethod = cryptoOrder = null; return go('shop'); }
-  if (act.dataset.act === 'pay-stars') { haptic('impactOccurred', 'light'); shopMethod = 'stars'; return RENDER.shop(); }
-  if (act.dataset.act === 'pay-stars-go') return buyPack(act);
-  if (act.dataset.act === 'pay-crypto') { haptic('impactOccurred', 'light'); shopMethod = act.dataset.net; RENDER.shop(); return payCrypto(shopMethod); }
+  if (act.dataset.act === 'deposit') { haptic('impactOccurred', 'light'); depAmount = depMethod = cryptoOrder = null; return go('deposit'); }
+  if (act.dataset.act === 'pay-crypto') { haptic('impactOccurred', 'light'); depMethod = act.dataset.net; RENDER.deposit(); return payCrypto(depMethod); }
   if (act.dataset.act === 'copy') return copyText(act.dataset.copy);
   if (act.dataset.act === 'check') return checkOrder(cryptoOrder.id, true);
   if (act.dataset.act === 'top') return go('top');

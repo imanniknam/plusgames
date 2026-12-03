@@ -9,12 +9,15 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 export const initData = tg?.initData || new URLSearchParams(location.hash.slice(1)).get('tgWebAppData') || '';
 const devUser = new URLSearchParams(location.search).get('dev'); // local testing only; ignored by the deployed server
 
-export const S = { user: null, config: null, bet: 10, serverOffset: 0 };
+export const S = { user: null, config: null, bet: 1, serverOffset: 0 };
 
 export const haptic = (t, k) => { try { tg?.HapticFeedback?.[t]?.(k); } catch {} };
 export const rid = () => crypto.randomUUID?.() ?? `r${Date.now()}${Math.random().toString(36).slice(2)}`;
 export const COIN = I.coin;
 export const fmt = n => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+export const dollars = n => `$${fmt(n)}`; // a money amount: $1, $0.50, $1,250.75
+// the highest bet allowed right now: capped while a bonus is active (the server checks it too)
+export const maxBet = () => S.user?.bonusInfo?.maxBet ?? Infinity;
 export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const serverNow = () => Date.now() + S.serverOffset;
 export const syncClock = t => { if (t) S.serverOffset = t - Date.now(); };

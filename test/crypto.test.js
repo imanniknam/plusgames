@@ -1,4 +1,4 @@
-// Coin packs paid with crypto, end to end over HTTP. The payment gateway is replaced by a fake at the fetch layer.
+// USD deposits paid with crypto, end to end over HTTP. The payment gateway is replaced by a fake at the fetch layer.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -11,7 +11,6 @@ process.env.PARSPAY_TRC20 = 'TOKEN-TRC20';
 process.env.PARSPAY_TRX = 'TOKEN-TRX'; // BEP20 stays unset: that network must not be offered
 delete process.env.PARSPAY_BEP20;
 const { default: app } = await import('../server.js');
-const { PACKS } = await import('../lib/shop.js');
 const { rot13, toHex, scramble } = await import('../lib/crypto.js');
 const dbq = async (sql, p) => (await (await import('../lib/db.js')).getDb()).query(sql, p);
 
@@ -51,6 +50,7 @@ after(async () => {
   server.close();
   if (process.env.DATABASE_URL) {
     await dbq('DELETE FROM crypto_payments WHERE user_id < 0');
+    await dbq('DELETE FROM bonuses WHERE user_id < 0');
     await dbq('DELETE FROM ledger WHERE user_id < 0');
     await dbq('DELETE FROM users WHERE id < 0');
     process.exit(0);
@@ -67,7 +67,7 @@ const client = (uid = --uidSeq) => {
   return c;
 };
 const balance = async c => (await c('GET', '/state')).user.balance;
-const P2 = PACKS.find(p => p.id === 'p2');
+const money = async c => { const u = (await c('GET', '/state')).user; return [u.cash, u.bonus]; };
 const settleGateway = (id, over = {}) => Object.assign(tx.get(String(id)), { paid: true }, over);
 const unthrottle = id => dbq('UPDATE crypto_payments SET checked_at = NULL WHERE id=$1', [id]);
 
@@ -77,63 +77,80 @@ test('scramble: ROT13 then hex, same as the gateway documents', () => {
   assert.equal(scramble({ tid: '7381' }), '6776713d37333831');
 });
 
-test('config: only networks with a merchant token are offered; the pack shows its USD price', async () => {
+test('config: only networks with a merchant token are offered; deposit limits and presets in dollars', async () => {
   const s = await client()('GET', '/state');
   assert.deepEqual(s.config.crypto.map(n => n.id), ['trc20', 'trx']);
-  assert.deepEqual(s.config.shop.map(p => p.usd), [1, 5, 10, 25]);
+  assert.deepEqual(s.config.deposit, { min: 10, max: 1000, presets: [10, 25, 50, 100, 250] });
+  assert.equal(s.config.shop, undefined); assert.equal(s.user.balance, 0); // every player starts at $0
 });
 
 test('order: opens a gateway transaction in USD with the right token, returns the wallet, reuses it while unpaid', async () => {
   const c = client();
   hits.length = 0;
-  const a = await c('POST', '/crypto/order', { pack: 'p2', network: 'trc20' });
+  const a = await c('POST', '/crypto/order', { amount: 25, network: 'trc20' });
   assert.equal(a.error, undefined); // (the client helper lets the order's own "status" win over the HTTP status)
-  assert.deepEqual([a.status, a.wallet, a.usd, a.coins], ['pending', `TWALLET${nextTx}`, 5, P2.coins]);
-  assert.equal(a.amount, '5.00'); assert.equal(a.qr, 'https://gw.test/qr.png');
+  assert.deepEqual([a.status, a.wallet, a.usd, a.coins, a.pack], ['pending', `TWALLET${nextTx}`, 25, undefined, undefined]);
+  assert.equal(a.amount, '25.00'); assert.equal(a.qr, 'https://gw.test/qr.png');
   const start = hits.find(h => h.path === '/service/start').body;
-  assert.equal(start.account, 'TOKEN-TRC20'); assert.equal(start.currency, 'usd'); assert.equal(start.amount, '5.00');
+  assert.equal(start.account, 'TOKEN-TRC20'); assert.equal(start.currency, 'usd'); assert.equal(start.amount, '25.00');
   assert.equal(start.userid, String(c.uid)); assert.equal(start.site, 'Plus Games');
   assert.equal(start.callback, 'https://example.test/crypto/callback'); assert.match(start.fid, /^pg[a-z0-9]+$/);
   assert.equal(hits.find(h => h.path === '/ws/getconfig').headers['content-type'], 'application/parspay');
-  const b = await c('POST', '/crypto/order', { pack: 'p2', network: 'trc20' });
+  const b = await c('POST', '/crypto/order', { amount: 25, network: 'trc20' });
   assert.equal(b.id, a.id);
   assert.equal(hits.filter(h => h.path === '/service/start').length, 1);
-  const x = await c('POST', '/crypto/order', { pack: 'p2', network: 'trx' }); // another network: its own token and transaction
+  const x = await c('POST', '/crypto/order', { amount: 25, network: 'trx' }); // another network: its own token and transaction
   assert.notEqual(x.id, a.id); assert.equal(hits.filter(h => h.path === '/service/start').at(-1).body.account, 'TOKEN-TRX');
-  assert.equal(await balance(c), 1000); // an order alone gives nothing
+  assert.equal(await balance(c), 0); // an order alone gives nothing
 });
 
-test('order: bad pack, unknown or unconfigured network are refused; a gateway failure is a clean 502 with no row', async () => {
+test('order: bad amount, unknown or unconfigured network are refused; a gateway failure is a clean 502 with no row', async () => {
   const c = client();
-  for (const body of [{ pack: 'nope', network: 'trc20' }, { pack: 3, network: 'trc20' }, { pack: 'p1', network: 'bep20' }, { pack: 'p1', network: '__proto__' }, { pack: 'p1' }])
+  for (const body of [{ amount: 5, network: 'trc20' }, { amount: 1001, network: 'trc20' }, { amount: 10.5, network: 'trc20' }, { amount: '25', network: 'trc20' }, { network: 'trc20' },
+    { amount: 10, network: 'bep20' }, { amount: 10, network: '__proto__' }, { amount: 10 }])
     assert.equal((await c('POST', '/crypto/order', body)).status, 400, JSON.stringify(body));
   startFails = true;
-  assert.equal((await c('POST', '/crypto/order', { pack: 'p1', network: 'trc20' })).status, 502);
+  assert.equal((await c('POST', '/crypto/order', { amount: 10, network: 'trc20' })).status, 502);
   startFails = false;
   assert.equal((await dbq('SELECT id FROM crypto_payments WHERE user_id=$1', [c.uid])).rows.length, 0);
 });
 
 test('payment: stays pending until the gateway says paid, then credits exactly once', async () => {
   const c = client();
-  const { id } = await c('POST', '/crypto/order', { pack: 'p2', network: 'trc20' });
+  const { id } = await c('POST', '/crypto/order', { amount: 25, network: 'trc20' });
   assert.equal((await c('GET', `/crypto/order/${id}`)).status, 'pending');
-  assert.equal(await balance(c), 1000);
+  assert.equal(await balance(c), 0);
   settleGateway(nextTx);
   await unthrottle(id);
   const rs = await Promise.all([c('GET', `/crypto/order/${id}`), c('GET', `/crypto/order/${id}`), c('GET', `/crypto/order/${id}`)]);
   assert.ok(rs.every(r => r.status === 'paid' || r.status === 'pending'));
   await unthrottle(id);
   const done = await c('GET', `/crypto/order/${id}`);
-  assert.deepEqual([done.status, done.coins, done.balance], ['paid', P2.coins, 1000 + P2.coins]);
+  assert.deepEqual([done.status, done.usd, done.balance], ['paid', 25, 50]);
   await c('GET', `/crypto/order/${id}`);
-  assert.equal(await balance(c), 1000 + P2.coins);
+  assert.deepEqual(await money(c), [25, 25]); // $25 cash + the 100% first-deposit bonus
   const w = await c('GET', '/wallet');
-  assert.equal(w.items.filter(i => i.kind === 'purchase').length, 1);
+  assert.deepEqual(w.items.filter(i => i.kind === 'deposit').map(i => [i.wallet, i.amount]), [['cash', 25]]);
+  assert.deepEqual(w.items.filter(i => i.kind === 'bonus_grant').map(i => [i.wallet, i.amount]), [['bonus', 25]]);
+});
+
+test('bonus: a big first deposit is matched up to $50; a second deposit gets no bonus', async () => {
+  const c = client();
+  const a = await c('POST', '/crypto/order', { amount: 100, network: 'trc20' });
+  settleGateway(nextTx); await unthrottle(a.id);
+  assert.equal((await c('GET', `/crypto/order/${a.id}`)).status, 'paid');
+  assert.deepEqual(await money(c), [100, 50]);
+  const b = await c('POST', '/crypto/order', { amount: 50, network: 'trc20' });
+  settleGateway(nextTx); await unthrottle(b.id);
+  assert.equal((await c('GET', `/crypto/order/${b.id}`)).status, 'paid');
+  assert.deepEqual(await money(c), [150, 50]);
+  const { rows } = await dbq('SELECT kind, amount, status FROM bonuses WHERE user_id=$1', [c.uid]);
+  assert.deepEqual(rows.map(r => [r.kind, Number(r.amount), r.status]), [['first_deposit', 5000, 'active']]);
 });
 
 test('polling is spaced: a second check inside 3 seconds does not call the gateway again', async () => {
   const c = client();
-  const { id } = await c('POST', '/crypto/order', { pack: 'p1', network: 'trx' });
+  const { id } = await c('POST', '/crypto/order', { amount: 10, network: 'trx' });
   await unthrottle(id);
   hits.length = 0;
   await c('GET', `/crypto/order/${id}`); await c('GET', `/crypto/order/${id}`); await c('GET', `/crypto/order/${id}`);
@@ -142,27 +159,27 @@ test('polling is spaced: a second check inside 3 seconds does not call the gatew
 
 test('payment: someone else cannot read or poll the order', async () => {
   const c = client(), other = client();
-  const { id } = await c('POST', '/crypto/order', { pack: 'p1', network: 'trc20' });
+  const { id } = await c('POST', '/crypto/order', { amount: 10, network: 'trc20' });
   assert.equal((await other('GET', `/crypto/order/${id}`)).status, 404);
   assert.equal((await c('GET', '/crypto/order/abc')).status, 400);
 });
 
 test('payment: an underpayment does not credit; the full amount later does', async () => {
   const c = client();
-  const { id } = await c('POST', '/crypto/order', { pack: 'p2', network: 'trc20' });
+  const { id } = await c('POST', '/crypto/order', { amount: 25, network: 'trc20' });
   settleGateway(nextTx, { paidUsd: '2.00' });
   await unthrottle(id);
   assert.equal((await c('GET', `/crypto/order/${id}`)).status, 'pending');
-  assert.equal(await balance(c), 1000);
-  tx.get(String(nextTx)).paidUsd = '5.00';
+  assert.equal(await balance(c), 0);
+  tx.get(String(nextTx)).paidUsd = '25.00';
   await unthrottle(id);
   assert.equal((await c('GET', `/crypto/order/${id}`)).status, 'paid');
-  assert.equal(await balance(c), 1000 + P2.coins);
+  assert.deepEqual(await money(c), [25, 25]); // $25 cash + the 100% first-deposit bonus
 });
 
 test('payment: a gateway outage while polling is not an error, the order just stays pending', async () => {
   const c = client();
-  const { id } = await c('POST', '/crypto/order', { pack: 'p1', network: 'trc20' });
+  const { id } = await c('POST', '/crypto/order', { amount: 10, network: 'trc20' });
   verifyDown = true; await unthrottle(id);
   const r = await c('GET', `/crypto/order/${id}`);
   verifyDown = false;
@@ -171,28 +188,33 @@ test('payment: a gateway outage while polling is not an error, the order just st
 
 test('callback: only names the order, the credit still comes from service/verify', async () => {
   const c = client();
-  const a = await c('POST', '/crypto/order', { pack: 'p2', network: 'trc20' });
+  const a = await c('POST', '/crypto/order', { amount: 25, network: 'trc20' });
   const post = (body, ctype = 'application/x-www-form-urlencoded') => realFetch(origin + '/crypto/callback', { method: 'POST', headers: { 'content-type': ctype }, body });
   const tidA = String(nextTx);
   // a forged callback while the gateway says unpaid: nothing happens
   assert.equal((await post(`transaction=${tidA}&status=1&amount=999`)).status, 200);
-  assert.equal(await balance(c), 1000);
+  assert.equal(await balance(c), 0);
   // junk and unknown ids are harmless
   assert.equal((await post('transaction=%27%3B--')).status, 200);
   assert.equal((await post('{}', 'application/json')).status, 200);
   assert.equal((await post('transaction=424242')).status, 200);
-  assert.equal(await balance(c), 1000);
+  assert.equal(await balance(c), 0);
   // the gateway really has the payment: the callback triggers the check, even right after another one
   settleGateway(tidA);
   assert.equal((await post(`transaction=${tidA}`)).status, 200);
-  assert.equal(await balance(c), 1000 + P2.coins);
+  assert.deepEqual(await money(c), [25, 25]); // $25 cash + the 100% first-deposit bonus
   assert.equal((await post(`transaction=${tidA}`)).status, 200);
-  assert.equal(await balance(c), 1000 + P2.coins);
+  assert.deepEqual(await money(c), [25, 25]); // $25 cash + the 100% first-deposit bonus
   assert.equal((await c('GET', `/crypto/order/${a.id}`)).status, 'paid');
 });
 
-test('ledger invariant holds through crypto purchases', async () => {
-  const { rows } = await dbq(`SELECT u.id, u.balance, COALESCE(SUM(l.amount),0) AS total FROM users u LEFT JOIN ledger l ON l.user_id=u.id WHERE u.id < 0 GROUP BY u.id`);
+test('ledger invariant holds per wallet through crypto deposits', async () => {
+  const { rows } = await dbq(`SELECT u.id, u.balance, u.bonus,
+      COALESCE(SUM(l.amount) FILTER (WHERE l.wallet='cash'),0) AS cash, COALESCE(SUM(l.amount) FILTER (WHERE l.wallet='bonus'),0) AS bonus_sum
+    FROM users u LEFT JOIN ledger l ON l.user_id=u.id WHERE u.id < 0 GROUP BY u.id`);
   assert.ok(rows.length > 5);
-  for (const u of rows) { assert.equal(Number(u.balance), Number(u.total), `user ${u.id}`); assert.ok(Number(u.balance) >= 0); }
+  for (const u of rows) {
+    assert.equal(Number(u.balance), Number(u.cash), `user ${u.id}`); assert.equal(Number(u.bonus), Number(u.bonus_sum), `user ${u.id} bonus`);
+    assert.ok(Number(u.balance) >= 0 && Number(u.bonus) >= 0);
+  }
 });

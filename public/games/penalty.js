@@ -1,4 +1,4 @@
-import { COIN, S, api, bindFair, fmt, haptic, makeAct, rid, setBalance } from '../core.js';
+import { COIN, S, api, bindFair, dollars, fmt, haptic, maxBet, makeAct, rid, setBalance } from '../core.js';
 import * as fx from '../fx.js';
 import { I } from '../icons.js';
 import { t } from '../i18n.js';
@@ -65,8 +65,8 @@ export default function mount(root, { initial, refresh, resync }) {
 
   function panel(active) {
     if (g && !active) return g.won
-      ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now" dir="ltr">+${fmt(g.net)}</span></div><div class="mx-next"><small>${t('Goals')}</small><b>${g.goals}/${N}</b></div></div>`
-      : `<div class="mx lost">${I.shield}<div><small>${t('Saved')}</small><span class="mx-now" dir="ltr">−${fmt(g.bet)}</span></div><div class="mx-next"><small>${t('Goals')}</small><b>${g.goals}/${N}</b></div></div>`;
+      ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now" dir="ltr">+${dollars(g.net)}</span></div><div class="mx-next"><small>${t('Goals')}</small><b>${g.goals}/${N}</b></div></div>`
+      : `<div class="mx lost">${I.shield}<div><small>${t('Saved')}</small><span class="mx-now" dir="ltr">−${dollars(g.bet)}</span></div><div class="mx-next"><small>${t('Goals')}</small><b>${g.goals}/${N}</b></div></div>`;
     const k = active ? g.goals : 0;
     return `<div class="mx">${I.gauge}<div><small>${t('Current multiplier')}</small><span class="mx-now">${x2(k ? g.multiplier : 1)}</span></div>
       <div class="mx-next"><small>${t('Next goal')}</small><b>${x2(active ? g.next : cfg.ladder[0])}</b></div></div>`;
@@ -87,14 +87,14 @@ export default function mount(root, { initial, refresh, resync }) {
       <div class="bsheet-back" data-close><section class="bsheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
         <header><h3 id="sheetT">${I.help}${t('How to play')}</h3><button type="button" class="x" data-close aria-label="${t('Close')}">${I.close}</button></header>
         <ol class="rules">
-          <li>${t('Choose your bet: {bets} coins, and press Play.', { bets: bets.join(', ') })}</li>
+          <li>${t('Choose your bet: {bets}, and press Play.', { bets: bets.map(dollars).join(', ') })}</li>
           <li>${t('Tap one of the {n} glowing corners to shoot. Each goal raises the multiplier.', { n: cfg.zones })}</li>
           <li>${t('The keeper dives to one corner per shot. Shoot where he goes and the bet is lost.')}</li>
           <li>${t('Where you aim does not change your chances: every shot scores 4 times in 5.')}</li>
           <li>${t('Cash out after any goal. Five goals pay the top prize automatically.')}</li>
         </ol>
         <table class="ladder-t"><thead><tr><th>${t('Goals')}</th><th>${t('Multiplier')}</th><th>${t('Pays ({n})', { n: S.bet + COIN })}</th></tr></thead>
-          <tbody>${cfg.ladder.map((m, i) => `<tr class="${g?.status === 'active' && i === g.goals ? 'next' : ''}"><td>${i + 1}</td><td>${x2(m)}</td><td>${fmt(Math.round(S.bet * m * 100) / 100)}</td></tr>`).join('')}</tbody></table>
+          <tbody>${cfg.ladder.map((m, i) => `<tr class="${g?.status === 'active' && i === g.goals ? 'next' : ''}"><td>${i + 1}</td><td>${x2(m)}</td><td>${dollars(Math.round(S.bet * m * 100) / 100)}</td></tr>`).join('')}</tbody></table>
         <p class="note">${t('Coins are virtual and have no cash value.')}</p>
       </section></div>`;
     if (sheet === 'fair') {
@@ -113,9 +113,9 @@ export default function mount(root, { initial, refresh, resync }) {
   function render() {
     const active = g?.status === 'active', k = active ? g.goals : 0;
     const i = bets.indexOf(S.bet), betLocked = active || act.busy;
-    const cta = active && k ? [`${I.cash}${t('Cash out')} <small>${fmt(g.cashout)}</small>`, 'cash', act.busy]
+    const cta = active && k ? [`${I.cash}${t('Cash out')} <small>${dollars(g.cashout)}</small>`, 'cash', act.busy]
       : active ? [t('Tap a corner'), 'wait', true]
-      : S.user.balance < S.bet ? [t('Not enough coins'), '', true]
+      : S.user.balance < S.bet ? [t('Not enough balance'), '', true]
       : [`${I.play}${t(g ? 'Play again' : 'Play')}`, '', act.busy];
     // after the round: where each shot went (green = goal, red = saved)
     const marks = g && !active ? g.shots.map((z, s) => `<i class="ps-mark ${g.keepers[s] === z ? 'saved' : 'goal'}" style="left:${Z[z][0]}%;top:${Z[z][1]}%"></i>`).join('') : '';
@@ -142,8 +142,8 @@ export default function mount(root, { initial, refresh, resync }) {
         <div class="ctl-row">
           <div class="ctl-box bet"><span class="lbl">${I.stack}<span>${t('Bet')}</span></span>
             <button type="button" class="step-btn" data-step="-1" aria-label="${t('Lower bet')}" ${betLocked || i <= 0 ? 'disabled' : ''}>${I.minus}</button>
-            <output aria-live="polite" aria-label="${t('Bet amount')}">${S.bet}</output>
-            <button type="button" class="step-btn" data-step="1" aria-label="${t('Raise bet')}" ${betLocked || i >= bets.length - 1 ? 'disabled' : ''}>${I.plus}</button></div>
+            <output aria-live="polite" aria-label="${t('Bet amount')}">${dollars(S.bet)}</output>
+            <button type="button" class="step-btn" data-step="1" aria-label="${t('Raise bet')}" ${betLocked || i >= bets.length - 1 || bets[i + 1] > maxBet() ? 'disabled' : ''}>${I.plus}</button></div>
           <div class="ctl-box mines" aria-label="${t('Goal chance 80 percent per shot')}"><b>80%</b><small>${t('per shot')}</small></div>
         </div>
         <div aria-live="polite">${panel(active)}</div>
@@ -231,7 +231,7 @@ export default function mount(root, { initial, refresh, resync }) {
     if (!fx.on) return;
     fx.coinsTo(fromEl, document.querySelector('.wallet'), Math.min(24, 8 + g.goals * 3));
     pop($('.mx-now'), 0.4);
-    if (g.goals === N) { fx.confetti(90); fx.banner(t('PERFECT 5/5!'), `${x2(g.multiplier)} · +${fmt(g.net)}`); }
+    if (g.goals === N) { fx.confetti(90); fx.banner(t('PERFECT 5/5!'), `${x2(g.multiplier)} · +${dollars(g.net)}`); }
   }
 
   const after = r => {

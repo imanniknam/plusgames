@@ -1,4 +1,4 @@
-import { COIN, S, api, bindFair, fmt, haptic, makeAct, rid, setBalance } from '../core.js';
+import { COIN, S, api, bindFair, dollars, fmt, haptic, maxBet, makeAct, rid, setBalance } from '../core.js';
 import * as fx from '../fx.js';
 import { I } from '../icons.js';
 import { t } from '../i18n.js';
@@ -38,8 +38,8 @@ export default function mount(root, { initial, refresh, resync }) {
 
   function panel(active) {
     if (g && !active) return g.won
-      ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now" dir="ltr">+${fmt(g.net)}</span></div><div class="mx-next"><small>${t('Right guesses')}</small><b>${g.correct}</b></div></div>`
-      : `<div class="mx lost">${I.close}<div><small>${t('Wrong guess')}</small><span class="mx-now" dir="ltr">−${fmt(g.bet)}</span></div><div class="mx-next"><small>${t('Right guesses')}</small><b>${g.correct}</b></div></div>`;
+      ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now" dir="ltr">+${dollars(g.net)}</span></div><div class="mx-next"><small>${t('Right guesses')}</small><b>${g.correct}</b></div></div>`
+      : `<div class="mx lost">${I.close}<div><small>${t('Wrong guess')}</small><span class="mx-now" dir="ltr">−${dollars(g.bet)}</span></div><div class="mx-next"><small>${t('Right guesses')}</small><b>${g.correct}</b></div></div>`;
     return `<div class="mx">${I.gauge}<div><small>${t('Current multiplier')}</small><span class="mx-now">${x2(active ? g.current : 1)}</span></div>
       <div class="mx-next"><small>${t('Guesses')}</small><b>${active ? g.guesses : 0}/${cfg.maxGuesses}</b></div></div>`;
   }
@@ -49,12 +49,12 @@ export default function mount(root, { initial, refresh, resync }) {
       <div class="bsheet-back" data-close><section class="bsheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
         <header><h3 id="sheetT">${I.help}${t('How to play')}</h3><button type="button" class="x" data-close aria-label="${t('Close')}">${I.close}</button></header>
         <ol class="rules">
-          <li>${t('Choose your bet: {bets} coins, and press Deal. A card is turned face up.', { bets: bets.join(', ') })}</li>
+          <li>${t('Choose your bet: {bets}, and press Deal. A card is turned face up.', { bets: bets.map(dollars).join(', ') })}</li>
           <li>${t('Guess whether the next card is <b>higher or same</b>, or <b>lower or same</b>. A same rank wins either way.')}</li>
           <li>${t('2 is the lowest card and Ace the highest; suits do not matter. On an Ace you pick "Same" or "Lower"; on a 2, "Same" or "Higher".')}</li>
           <li>${t('Each button shows its chance and the multiplier you reach if right. Every right guess multiplies; a wrong one loses the bet.')}</li>
           <li>${t('Every card is drawn from a fresh deck, so counting cards does not help. You may skip a card {n} times per round.', { n: cfg.maxSkips })}</li>
-          <li>${t('Cash out after any right guess. The round ends by itself after {g} right guesses or a {c}-coin win.', { g: cfg.maxGuesses, c: fmt(cfg.winCap) })}</li>
+          <li>${t('Cash out after any right guess. The round ends by itself after {g} right guesses or a ${c} win.', { g: cfg.maxGuesses, c: fmt(cfg.winCap) })}</li>
         </ol>
         <p class="note">${t('Coins are virtual and have no cash value.')}</p>
       </section></div>`;
@@ -75,9 +75,9 @@ export default function mount(root, { initial, refresh, resync }) {
     const active = g?.status === 'active';
     const cur = g ? g.cards.at(-1) : null, trail = g ? g.cards.slice(0, -1).slice(-7) : [];
     const i = bets.indexOf(S.bet), betLocked = active || act.busy;
-    const cta = active && g.guesses ? [`${I.cash}${t('Cash out')} <small>${fmt(g.cashout)}</small>`, 'cash', act.busy]
+    const cta = active && g.guesses ? [`${I.cash}${t('Cash out')} <small>${dollars(g.cashout)}</small>`, 'cash', act.busy]
       : active ? [t('Make your guess'), 'wait', true]
-      : S.user.balance < S.bet ? [t('Not enough coins'), '', true]
+      : S.user.balance < S.bet ? [t('Not enough balance'), '', true]
       : [`${I.play}${t(g ? 'Deal again' : 'Deal')}`, '', act.busy];
     const btn = (p, arrow) => {
       const o = active ? g[p] : null;
@@ -99,8 +99,8 @@ export default function mount(root, { initial, refresh, resync }) {
         <div class="ctl-row">
           <div class="ctl-box bet"><span class="lbl">${I.stack}<span>${t('Bet')}</span></span>
             <button type="button" class="step-btn" data-step="-1" aria-label="${t('Lower bet')}" ${betLocked || i <= 0 ? 'disabled' : ''}>${I.minus}</button>
-            <output aria-live="polite" aria-label="${t('Bet amount')}">${S.bet}</output>
-            <button type="button" class="step-btn" data-step="1" aria-label="${t('Raise bet')}" ${betLocked || i >= bets.length - 1 ? 'disabled' : ''}>${I.plus}</button></div>
+            <output aria-live="polite" aria-label="${t('Bet amount')}">${dollars(S.bet)}</output>
+            <button type="button" class="step-btn" data-step="1" aria-label="${t('Raise bet')}" ${betLocked || i >= bets.length - 1 || bets[i + 1] > maxBet() ? 'disabled' : ''}>${I.plus}</button></div>
           <div class="ctl-box mines" aria-label="${t('Cards 2 to Ace')}"><b dir="ltr">2–A</b><small>${t('Ace high')}</small></div>
         </div>
         <div aria-live="polite">${panel(active)}</div>
@@ -133,7 +133,7 @@ export default function mount(root, { initial, refresh, resync }) {
       play = () => {
         deal();
         if (g.status === 'busted') { if (fx.on) { fx.flash(); fx.shake($('.hlboard'), 10); } pop($('.mx-now'), 0.4); haptic('notificationOccurred', 'error'); }
-        else if (g.status === 'cashed') { if (fx.on) { fx.coinsTo($('.hl-card'), document.querySelector('.wallet'), 20); fx.banner(t('TOP WIN!'), `${x2(g.multiplier)} · +${fmt(g.net)}`); } }
+        else if (g.status === 'cashed') { if (fx.on) { fx.coinsTo($('.hl-card'), document.querySelector('.wallet'), 20); fx.banner(t('TOP WIN!'), `${x2(g.multiplier)} · +${dollars(g.net)}`); } }
         else if (p !== 'skip') { pop($('.mx-now'), 0.6); pop($('.play.cash'), 0.94); haptic('impactOccurred', 'heavy'); }
       };
     });
