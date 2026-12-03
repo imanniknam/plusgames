@@ -1,0 +1,120 @@
+
+CREATE TABLE IF NOT EXISTS users (
+  id            BIGINT PRIMARY KEY,
+  username      TEXT,
+  first_name    TEXT,
+  balance       BIGINT NOT NULL CHECK (balance >= 0),
+  last_bonus_at TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS games (
+  id         BIGSERIAL PRIMARY KEY,
+  user_id    BIGINT NOT NULL REFERENCES users(id),
+  bet        BIGINT NOT NULL CHECK (bet > 0),
+  mines      INT[]  NOT NULL,
+  revealed   INT[]  NOT NULL DEFAULT '{}',
+  status     TEXT   NOT NULL CHECK (status IN ('active','busted','cashed')),
+  mult_x100  INT    NOT NULL DEFAULT 0,
+  payout     BIGINT NOT NULL DEFAULT 0,
+  seed       TEXT   NOT NULL,
+  seed_hash  TEXT   NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ended_at   TIMESTAMPTZ
+);
+-- the anti double-play guarantee: at most one active round per user, enforced by the DB itself
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_game ON games(user_id) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS games_user_recent ON games(user_id, id DESC);
+CREATE TABLE IF NOT EXISTS ledger (
+  id            BIGSERIAL PRIMARY KEY,
+  user_id       BIGINT NOT NULL REFERENCES users(id),
+  game_id       BIGINT REFERENCES games(id),
+  kind          TEXT   NOT NULL CHECK (kind IN ('signup','bet','win','bonus')),
+  amount        BIGINT NOT NULL,
+  balance_after BIGINT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ledger_user ON ledger(user_id, id DESC);
+
+-- v2 (game hub): additive only, so the Mines-only deploy keeps working on the same DB
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by BIGINT;
+ALTER TABLE games ADD COLUMN IF NOT EXISTS game TEXT NOT NULL DEFAULT 'mines';
+ALTER TABLE games ADD COLUMN IF NOT EXISTS data JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE games ADD COLUMN IF NOT EXISTS rid TEXT;
+ALTER TABLE games ALTER COLUMN mines DROP NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS games_rid ON games(user_id, rid) WHERE rid IS NOT NULL;
+CREATE INDEX IF NOT EXISTS games_user_game ON games(user_id, game, id DESC);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ledger_kind_check' AND pg_get_constraintdef(oid) LIKE '%referral%') THEN
+    ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_kind_check;
+    ALTER TABLE ledger ADD CONSTRAINT ledger_kind_check CHECK (kind IN ('signup','bet','win','bonus','referral'));
+  END IF;
+END $$;
+
+-- v3 (release 2-1): daily streak, rescue bonus, acquisition source, staged referrals
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_streak INT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_rescue_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS source TEXT;
+CREATE TABLE IF NOT EXISTS referrals (
+  invitee      BIGINT PRIMARY KEY REFERENCES users(id),
+  inviter      BIGINT NOT NULL REFERENCES users(id),
+  status       TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','active','expired')),
+  signup_paid  BOOLEAN NOT NULL DEFAULT false,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  activated_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS referrals_inviter ON referrals(inviter, created_at DESC);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ledger_kind_check' AND pg_get_constraintdef(oid) LIKE '%rescue%') THEN
+    ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_kind_check;
+    ALTER TABLE ledger ADD CONSTRAINT ledger_kind_check CHECK (kind IN ('signup','bet','win','bonus','referral','welcome','rescue'));
+  END IF;
+END $$;
+
+-- v4: coin packs paid with Telegram Stars
+CREATE TABLE IF NOT EXISTS purchases (
+  id               BIGSERIAL PRIMARY KEY,
+  user_id          BIGINT NOT NULL REFERENCES users(id),
+  pack             TEXT NOT NULL,
+  stars            INT NOT NULL CHECK (stars > 0),
+  coins            BIGINT NOT NULL CHECK (coins > 0),
+  status           TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','refunded')),
+  invoice_link     TEXT,
+  charge_id        TEXT UNIQUE,
+  coins_taken_back BIGINT,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  paid_at          TIMESTAMPTZ,
+  refunded_at      TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS purchases_user ON purchases(user_id, id DESC);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ledger_kind_check' AND pg_get_constraintdef(oid) LIKE '%refund%') THEN
+    ALTER TABLE ledger DROP CONSTRAINT IF EXISTS ledger_kind_check;
+    ALTER TABLE ledger ADD CONSTRAINT ledger_kind_check CHECK (kind IN ('signup','bet','win','bonus','referral','welcome','rescue','purchase','refund'));
+  END IF;
+END $$;
+
+-- v5: the language the player picked (fa / en); NULL until they choose, so the bot and the app ask once
+ALTER TABLE users ADD COLUMN IF NOT EXISTS lang TEXT;
+
+-- v6: coin packs paid with crypto (gateway transaction id = tid, our own id for it = fid)
+CREATE TABLE IF NOT EXISTS crypto_payments (
+  id         BIGSERIAL PRIMARY KEY,
+  user_id    BIGINT NOT NULL REFERENCES users(id),
+  pack       TEXT NOT NULL,
+  network    TEXT NOT NULL,
+  usd_cents  INT NOT NULL CHECK (usd_cents > 0),
+  coins      BIGINT NOT NULL CHECK (coins > 0),
+  fid        TEXT NOT NULL UNIQUE,
+  tid        TEXT NOT NULL,
+  wallet     TEXT NOT NULL,
+  wallet_qr  TEXT,
+  amount_pay TEXT,
+  status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid')),
+  paid_usd   TEXT,
+  raw        TEXT,
+  checked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  paid_at    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS crypto_payments_user ON crypto_payments(user_id, id DESC);
+CREATE INDEX IF NOT EXISTS crypto_payments_tid ON crypto_payments(tid);

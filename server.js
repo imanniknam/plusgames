@@ -1,15 +1,15 @@
 import express from 'express';
 import { getDb } from './lib/db.js';
 import { verifyInitData } from './lib/telegram.js';
-import { BETS, CENTS, HttpError, afterSettle, getActive, settle, tickers } from './lib/core.js';
+import { BETS, BONUS, CENTS, CONTRIB, HttpError, activeBonus, afterSettle, getActive, grantBonus, settle, tickers } from './lib/core.js';
 import * as mines from './lib/games/mines.js';
 import * as crash from './lib/games/crash.js';
 import * as roulette from './lib/games/roulette.js';
 import * as poop from './lib/games/poop.js';
 import * as penalty from './lib/games/penalty.js';
 import * as hilo from './lib/games/hilo.js';
-import { PACKS, checkPreCheckout, createInvoice, refundPayment, settlePayment, tgApi } from './lib/shop.js';
-import { createOrder, enabledNetworks, getOrder, onCallback, priceUsd } from './lib/crypto.js';
+import { checkPreCheckout, refundPayment, tgApi } from './lib/shop.js';
+import { DEPOSIT, createOrder, enabledNetworks, getOrder, onCallback } from './lib/crypto.js';
 
 const ALL = { mines, penalty, hilo, crash, roulette, poop };
 // Release 2-1 offers Mines, Penalty and Higher or Lower. The rest stay in the code, switched off: ENABLED_GAMES lists what is on.
@@ -26,15 +26,10 @@ for (const id of Object.keys(ALL).filter(id => !GAMES[id])) {
 }
 const { BOT_TOKEN, WEBHOOK_SECRET, APP_URL, BOT_USERNAME } = process.env;
 const DEV_AUTH = process.env.ALLOW_DEV_AUTH === '1' && !process.env.VERCEL; // never on the deployed app
-const START_BALANCE = 1000 * CENTS;
-// Daily bonus climbs over a 7-day streak and stays at the top step; missing 48h restarts it at day 1.
-const DAILY_STEPS = [100, 120, 150, 200, 250, 300, 500].map(c => c * CENTS);
-const BONUS_EVERY_MS = 24 * 3600 * 1000;
-// Rescue: a player who ran out (under 10 coins, no round in play) gets 200 coins, at most every 6 hours.
-const RESCUE = 200 * CENTS, RESCUE_BELOW = 10 * CENTS, RESCUE_EVERY_MS = 6 * 3600 * 1000;
-// Referrals are staged so throwaway accounts earn little: the friend gets a welcome gift, the inviter a small
-// signup reward, and the larger part only once the friend has really played (10 rounds on 2+ days within 14 days).
-const REF = { welcome: 300 * CENTS, signup: 100 * CENTS, active: 400 * CENTS, rounds: 10, days: 2, windowDays: 14, monthlyCap: 20 };
+// Real money: every player starts at $0, and the only free money is bonus money with wagering rules (lib/core.js BONUS).
+// Referral: nothing for signing up. The inviter gets a $5 bonus once the friend has deposited at least $20 and
+// wagered at least as much as they deposited, within 30 days of joining; at most 20 paid invites per 30 days.
+const REF = { reward: 5 * CENTS, minDeposit: 20 * CENTS, windowDays: 30, monthlyCap: 20 };
 
 const view = g => g && ALL[g.game].view(g);
 
@@ -43,12 +38,6 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '10kb' }));
 app.use(express.static('public')); // on Vercel public/ is served by the CDN instead
 
-const credit = async (q, uid, kind, amount) => {
-  const { rows: [u] } = await q('UPDATE users SET balance = balance + $2 WHERE id=$1 RETURNING balance', [uid, amount]);
-  await q(`INSERT INTO ledger (user_id, kind, amount, balance_after) VALUES ($1,$2,$3,$4)`, [uid, kind, amount, u.balance]);
-  return u.balance;
-};
-
 // Launch payload from a bot /start or a mini-app link: ref_<telegram id> = invited by, src_<code> = marketing source.
 export function parseStart(p) {
   if (typeof p !== 'string') return {};
@@ -56,27 +45,28 @@ export function parseStart(p) {
   return ref ? { referrer: Number(ref), source: 'ref' } : src ? { source: src.toLowerCase() } : {};
 }
 
-// First visit creates the wallet with the 1,000-coin grant (same transaction as its ledger row).
-// The source and the inviter are fixed on that first contact and never change afterwards.
+// First visit creates the account with a $0 balance. The source and the inviter are fixed on that first contact
+// and never change afterwards.
 async function ensureUser(q, tg, { referrer = null, source = null } = {}) {
   const { rows: [r] } = await q(
     `INSERT INTO users (id, username, first_name, balance, referred_by, source)
-     VALUES ($1,$2,$3,$4,(SELECT id FROM users WHERE id=$5 AND id<>$1),$6)
+     VALUES ($1,$2,$3,0,(SELECT id FROM users WHERE id=$4 AND id<>$1),$5)
      ON CONFLICT (id) DO UPDATE SET username = EXCLUDED.username, first_name = EXCLUDED.first_name
      RETURNING (xmax = 0) AS inserted, referred_by`,
-    [tg.id, tg.username ?? null, (tg.first_name ?? '').slice(0, 64), START_BALANCE, referrer, source]);
-  if (!r.inserted) return;
-  await q(`INSERT INTO ledger (user_id, kind, amount, balance_after) VALUES ($1,'signup',$2,$2)`, [tg.id, START_BALANCE]);
-  if (!r.referred_by) return; // only brand-new users count as an invite
-  await credit(q, tg.id, 'welcome', REF.welcome);
+    [tg.id, tg.username ?? null, (tg.first_name ?? '').slice(0, 64), referrer, source]);
+  if (!r.inserted || !r.referred_by) return; // only brand-new users count as an invite
   const { rows: [{ n }] } = await q(
     `SELECT COUNT(*)::int AS n FROM referrals WHERE inviter=$1 AND signup_paid AND created_at > now() - interval '30 days'`, [r.referred_by]);
-  const pay = n < REF.monthlyCap; // over the monthly cap the invite is still recorded, just not rewarded
-  await q(`INSERT INTO referrals (invitee, inviter, signup_paid) VALUES ($1,$2,$3)`, [tg.id, r.referred_by, pay]);
-  if (pay) await credit(q, r.referred_by, 'referral', REF.signup);
+  // signup_paid = "counts toward the monthly cap and will be rewarded"; over the cap the invite is still recorded
+  await q(`INSERT INTO referrals (invitee, inviter, signup_paid) VALUES ($1,$2,$3)`, [tg.id, r.referred_by, n < REF.monthlyCap]);
 }
 
-// After each finished round of an invited player: pay the inviter once the friend has really played.
+// What an invited friend has done so far: dollars deposited and dollars wagered in finished rounds.
+const friendProgress = async (q, uid) => (await q(
+  `SELECT (SELECT COALESCE(SUM(amount), 0) FROM ledger WHERE user_id=$1 AND kind='deposit')::bigint AS deposited,
+          (SELECT COALESCE(SUM(bet), 0) FROM games WHERE user_id=$1 AND status <> 'active' AND NOT coin_era)::bigint AS wagered`, [uid])).rows[0];
+
+// After each finished round of an invited player: reward the inviter once the friend has deposited and played it through.
 afterSettle.push(async (q, g) => {
   const { rows: [ref] } = await q(`SELECT * FROM referrals WHERE invitee=$1 AND status='pending' FOR UPDATE`, [g.user_id]);
   if (!ref) return;
@@ -84,12 +74,11 @@ afterSettle.push(async (q, g) => {
     await q(`UPDATE referrals SET status='expired' WHERE invitee=$1`, [g.user_id]);
     return;
   }
-  const { rows: [s] } = await q(
-    `SELECT COUNT(*)::int AS rounds, COUNT(DISTINCT (created_at AT TIME ZONE 'Asia/Tehran')::date)::int AS days
-     FROM games WHERE user_id=$1 AND status <> 'active'`, [g.user_id]);
-  if (s.rounds < REF.rounds || s.days < REF.days) return;
+  const p = await friendProgress(q, g.user_id);
+  if (Number(p.deposited) < REF.minDeposit || Number(p.wagered) < Number(p.deposited)) return;
   await q(`UPDATE referrals SET status='active', activated_at=now() WHERE invitee=$1`, [g.user_id]);
-  if (ref.signup_paid) await credit(q, ref.inviter, 'referral', REF.active); // invites over the cap stay unpaid
+  // the inviter may be in the middle of a round: a bonus added now only joins (or starts) their bonus, it never touches a bet
+  if (ref.signup_paid) await grantBonus(q, ref.inviter, 'referral', REF.reward);
 });
 
 // Users whose row already exists: a warm instance skips the upsert, saving one DB transaction on every tap.
@@ -136,18 +125,28 @@ api.use(auth);
 api.get('/state', async (req, res) => {
   res.json(await req.db.tx(async q => {
     const g = await getActive(q, req.uid); // also settles a crash round that ended while the app was closed
+    const b = g ? (await q(`SELECT * FROM bonuses WHERE user_id=$1 AND status='active'`, [req.uid])).rows[0] : await activeBonus(q, req.uid); // expiry only between rounds
     const { rows: [u] } = await q(
-      `SELECT id, first_name, balance, last_bonus_at, bonus_streak, last_rescue_at, lang,
-         (SELECT COUNT(*) FROM users r WHERE r.referred_by = u.id) AS invited
+      `SELECT id, first_name, balance, bonus, lang,
+         (SELECT COUNT(*) FROM users r WHERE r.referred_by = u.id) AS invited,
+         EXISTS (SELECT 1 FROM ledger l WHERE l.user_id = u.id AND l.kind = 'deposit') AS deposited
        FROM users u WHERE id=$1`, [req.uid]);
     return {
-      user: { id: u.id, name: u.first_name, balance: u.balance / CENTS, invited: Number(u.invited), lang: u.lang ?? null, ...bonusState(u),
-        rescue: rescueState(u, !!g) },
+      user: {
+        id: u.id, name: u.first_name, lang: u.lang ?? null, invited: Number(u.invited), deposited: u.deposited,
+        balance: (Number(u.balance) + Number(u.bonus)) / CENTS, cash: Number(u.balance) / CENTS, bonus: Number(u.bonus) / CENTS,
+        bonusInfo: b ? {
+          amount: b.amount / CENTS, wagered: Math.min(Number(b.wagered), Number(b.wager_required)) / CENTS, required: b.wager_required / CENTS,
+          maxBet: b.max_bet / CENTS, maxConvert: b.max_convert / CENTS, expiresAt: new Date(b.expires_at).getTime(),
+        } : null,
+      },
       game: view(g) ?? null,
       serverNow: Date.now(),
       config: {
-        bets: BETS, bot: BOT_USERNAME ?? null, shop: PACKS.map(p => ({ ...p, usd: priceUsd(p) })), crypto: enabledNetworks(), dailySteps: DAILY_STEPS.map(c => c / CENTS), rescue: RESCUE / CENTS,
-        referral: { welcome: REF.welcome / CENTS, signup: REF.signup / CENTS, active: REF.active / CENTS, rounds: REF.rounds, days: REF.days, windowDays: REF.windowDays },
+        bets: BETS, bot: BOT_USERNAME ?? null, crypto: enabledNetworks(), deposit: DEPOSIT,
+        firstBonus: { pct: BONUS.pct, max: BONUS.max / CENTS, minDeposit: BONUS.minDeposit / CENTS, wagerX: BONUS.wagerX, maxBet: BONUS.maxBet / CENTS,
+          convertX: BONUS.convertX, days: BONUS.days, contrib: CONTRIB },
+        referral: { reward: REF.reward / CENTS, minDeposit: REF.minDeposit / CENTS, windowDays: REF.windowDays },
         games: Object.fromEntries(Object.entries(GAMES).map(([id, m]) => [id, m.config])),
       },
     };
@@ -165,58 +164,11 @@ api.post('/lang', async (req, res) => {
   res.json({ lang });
 });
 
-// streak: the day the next claim would be (1..7), its amount, and when it can be claimed
-function bonusState(u, now = Date.now()) {
-  const last = u.last_bonus_at ? new Date(u.last_bonus_at).getTime() : 0;
-  const kept = last && now - last <= 2 * BONUS_EVERY_MS;
-  const day = kept ? Math.min(u.bonus_streak + 1, DAILY_STEPS.length) : 1;
-  return { bonusAt: last ? last + BONUS_EVERY_MS : 0, bonusDay: day, bonusNext: DAILY_STEPS[day - 1] / CENTS };
-}
-function rescueState(u, inRound, now = Date.now()) {
-  const at = u.last_rescue_at ? new Date(u.last_rescue_at).getTime() + RESCUE_EVERY_MS : 0;
-  return { available: !inRound && u.balance < RESCUE_BELOW && at <= now, at };
-}
-
-api.post('/bonus', async (req, res) => {
-  res.json(await req.db.tx(async q => {
-    const { rows: [u] } = await q('SELECT * FROM users WHERE id=$1 FOR UPDATE', [req.uid]);
-    const st = bonusState(u);
-    if (st.bonusAt > Date.now()) throw new HttpError(429, 'Daily bonus already claimed');
-    await q('UPDATE users SET last_bonus_at = now(), bonus_streak = $2 WHERE id=$1', [req.uid, st.bonusDay]);
-    const balance = await credit(q, req.uid, 'bonus', DAILY_STEPS[st.bonusDay - 1]);
-    return { balance: balance / CENTS, amount: st.bonusNext, ...bonusState({ last_bonus_at: new Date(), bonus_streak: st.bonusDay }) };
-  }));
-});
-
-api.post('/rescue', async (req, res) => {
-  res.json(await req.db.tx(async q => {
-    const { rows: [u] } = await q('SELECT * FROM users WHERE id=$1 FOR UPDATE', [req.uid]);
-    const active = await getActive(q, req.uid);
-    const st = rescueState(u, !!active);
-    if (!st.available) throw new HttpError(429, active ? 'Finish your round first' : u.balance >= RESCUE_BELOW ? 'You still have coins to play' : 'Rescue coins are not ready yet');
-    await q('UPDATE users SET last_rescue_at = now() WHERE id=$1', [req.uid]);
-    const balance = await credit(q, req.uid, 'rescue', RESCUE);
-    return { balance: balance / CENTS, rescue: rescueState({ balance, last_rescue_at: new Date() }, false) };
-  }));
-});
-
-// Coin shop: the client opens this Stars invoice; only the bot webhook credits the coins
-api.post('/shop/invoice', async (req, res) => {
-  res.json(await createInvoice(req.db, req.uid, req.body?.pack, BOT_TOKEN));
-});
-api.get('/shop/purchase/:id', async (req, res) => {
-  if (!/^\d{1,15}$/.test(req.params.id)) throw new HttpError(400, 'Bad purchase id');
-  const { rows: [p] } = await req.db.query(
-    `SELECT p.status, p.coins, u.balance FROM purchases p JOIN users u ON u.id = p.user_id WHERE p.id=$1 AND p.user_id=$2`, [Number(req.params.id), req.uid]);
-  if (!p) throw new HttpError(404, 'Purchase not found');
-  res.json({ status: p.status, coins: p.coins / CENTS, balance: p.balance / CENTS });
-});
-
-// Coin shop, crypto: the order shows the wallet to pay into; polling it makes the server ask the gateway, which is what credits the coins
+// Deposits, crypto: the order shows the wallet to pay into; polling it makes the server ask the gateway, which is what credits the dollars
 const originOf = req => { try { return new URL(APP_URL).origin; } catch { return `${req.protocol}://${req.get('host')}`; } };
 const clientIp = req => (req.get('x-forwarded-for')?.split(',')[0].trim() || req.socket.remoteAddress || '0.0.0.0').replace(/^::ffff:/, '');
 api.post('/crypto/order', async (req, res) => {
-  res.json(await createOrder(req.db, { uid: req.uid, packId: req.body?.pack, network: req.body?.network, ip: clientIp(req), callback: `${originOf(req)}/crypto/callback` }));
+  res.json(await createOrder(req.db, { uid: req.uid, amount: req.body?.amount, network: req.body?.network, ip: clientIp(req), callback: `${originOf(req)}/crypto/callback` }));
 });
 api.get('/crypto/order/:id', async (req, res) => {
   if (!/^\d{1,15}$/.test(req.params.id)) throw new HttpError(400, 'Bad payment id');
@@ -227,16 +179,17 @@ api.get('/crypto/order/:id', async (req, res) => {
 api.get('/referrals', async (req, res) => {
   const { rows } = await req.db.query(
     `SELECT r.status, r.signup_paid, r.created_at, u.first_name,
-       (SELECT COUNT(*)::int FROM games g WHERE g.user_id = r.invitee AND g.status <> 'active') AS rounds
+       EXISTS (SELECT 1 FROM ledger l WHERE l.user_id = r.invitee AND l.kind = 'deposit') AS deposited
      FROM referrals r JOIN users u ON u.id = r.invitee WHERE r.inviter=$1 ORDER BY r.created_at DESC LIMIT 50`, [req.uid]);
-  res.json({ items: rows.map(r => ({ name: r.first_name || 'Player', status: r.status, rewarded: r.signup_paid, rounds: Math.min(r.rounds, REF.rounds), at: r.created_at })) });
+  // only whether the friend has deposited, never how much: a friend's money is their business
+  res.json({ items: rows.map(r => ({ name: r.first_name || 'Player', status: r.status, rewarded: r.signup_paid, deposited: r.deposited, at: r.created_at })) });
 });
 
 api.get('/history', async (req, res) => {
   const game = req.query.game || undefined;
   if (game !== undefined && !(typeof game === 'string' && Object.hasOwn(GAMES, game))) throw new HttpError(400, 'Unknown game');
   const { rows } = await req.db.query(
-    `SELECT * FROM games WHERE user_id=$1 AND status <> 'active' AND ($2::text IS NULL OR game = $2) AND game = ANY($3)
+    `SELECT * FROM games WHERE user_id=$1 AND status <> 'active' AND NOT coin_era AND ($2::text IS NULL OR game = $2) AND game = ANY($3)
      ORDER BY id DESC LIMIT 10`, [req.uid, game ?? null, ENABLED]);
   res.json({ games: rows.map(view) });
 });
@@ -244,15 +197,16 @@ api.get('/history', async (req, res) => {
 // Wallet tab: the user's own ledger, newest first
 api.get('/wallet', async (req, res) => {
   const { rows } = await req.db.query(
-    `SELECT l.id, l.kind, l.amount, l.balance_after, l.created_at, g.game
-     FROM ledger l LEFT JOIN games g ON g.id = l.game_id WHERE l.user_id=$1 ORDER BY l.id DESC LIMIT 20`, [req.uid]);
-  res.json({ items: rows.map(r => ({ id: r.id, kind: r.kind, game: r.game, amount: r.amount / CENTS, balance: r.balance_after / CENTS, at: r.created_at })) });
+    `SELECT l.id, l.kind, l.wallet, l.amount, l.balance_after, l.created_at, g.game
+     FROM ledger l LEFT JOIN games g ON g.id = l.game_id WHERE l.user_id=$1 AND l.kind <> 'coin_switch' AND l.id > COALESCE(
+       (SELECT MAX(id) FROM ledger WHERE user_id=$1 AND kind='coin_switch'), 0) ORDER BY l.id DESC LIMIT 20`, [req.uid]); // dollar history only
+  res.json({ items: rows.map(r => ({ id: r.id, kind: r.kind, wallet: r.wallet, game: r.game, amount: r.amount / CENTS, balance: r.balance_after / CENTS, at: r.created_at })) });
 });
 
-// Levels. XP comes from finished rounds, not from coins wagered, so buying coins or betting big does not
-// level anyone up: a round gives 5 XP plus 1 per 10 coins bet (6..15), refunded rounds give none, and a day
-// counts at most 600 XP (~50 rounds). Level n starts at 200·(n−1)² XP: level 2 after ~20 rounds,
-// level 5 after ~300, level 10 after ~1,600 rounds of steady play.
+// Levels. XP comes from finished rounds, not from money wagered, so depositing or betting big does not
+// level anyone up: a round gives 5 XP plus 1 per $2 bet (6..15; coin-era rounds: 1 per 10 coins), refunded rounds
+// give none, and a day counts at most 600 XP (~50 rounds). Level n starts at 200·(n−1)² XP: level 2 after ~20 rounds,
+// level 5 after ~300, level 10 after ~1,600 rounds of steady play. Levels earned with coins carry over.
 export const XP_PER_DAY = 600;
 export const levelFloor = n => 200 * (n - 1) ** 2;
 export function levelOf(xp) {
@@ -262,7 +216,7 @@ export function levelOf(xp) {
 async function xpOf(q, uid) {
   const { rows: [r] } = await q(
     `SELECT COALESCE(SUM(LEAST(day_xp, $2)), 0)::int AS xp FROM (
-       SELECT SUM(5 + LEAST(bet, 10000) / 1000) AS day_xp FROM games
+       SELECT SUM(5 + CASE WHEN coin_era THEN LEAST(bet, 10000) / 1000 ELSE LEAST(bet, 2000) / 200 END) AS day_xp FROM games
        WHERE user_id=$1 AND status <> 'active' AND NOT (status='cashed' AND mult_x100=100)
        GROUP BY (ended_at AT TIME ZONE 'Asia/Tehran')::date) d`, [uid, XP_PER_DAY]);
   return Number(r.xp);
@@ -274,7 +228,7 @@ api.get('/profile', async (req, res) => {
     `SELECT COUNT(*) AS rounds, COUNT(*) FILTER (WHERE status='cashed') AS wins,
        COALESCE(SUM(payout - bet), 0) AS net, COALESCE(SUM(bet), 0) AS wagered,
        COALESCE(MAX(mult_x100) FILTER (WHERE status='cashed'), 0) AS best
-     FROM games WHERE user_id=$1 AND status <> 'active' AND game = ANY($2)`, [req.uid, ENABLED]);
+     FROM games WHERE user_id=$1 AND status <> 'active' AND NOT coin_era AND game = ANY($2)`, [req.uid, ENABLED]);
   res.json({ rounds: Number(s.rounds), wins: Number(s.wins), net: Number(s.net) / CENTS, best: Number(s.best) / 100, ...levelOf(await xpOf(req.db.query, req.uid)) });
 });
 
@@ -283,7 +237,7 @@ api.get('/leaderboard', async (req, res) => {
   const { rows } = await req.db.query(
     `SELECT u.id, u.first_name AS name, SUM(g.payout - g.bet) AS profit, COUNT(*) AS games, MAX(g.ended_at) AS last
      FROM games g JOIN users u ON u.id = g.user_id
-     WHERE g.status <> 'active' AND g.game = ANY($1)
+     WHERE g.status <> 'active' AND NOT g.coin_era AND g.game = ANY($1)
        AND g.ended_at >= (date_trunc('week', (now() AT TIME ZONE 'Asia/Tehran') + interval '2 days') - interval '2 days') AT TIME ZONE 'Asia/Tehran'
      GROUP BY u.id ORDER BY profit DESC, last ASC LIMIT 10`, [ENABLED]);
   res.json({ top: rows.map(r => ({ name: r.name || 'Player', profit: Number(r.profit) / CENTS, games: Number(r.games), me: Number(r.id) === req.uid })) });
@@ -326,20 +280,24 @@ const BOT_TEXT = {
   en: {
     saved: 'Language set to English. You can change it any time with /language.',
     lobby: '🏠 Open lobby',
-    paid: 'Payment received. Your coins are in your wallet.',
-    terms: 'Coin packs are digital goods paid with Telegram Stars or crypto and delivered to your wallet right away. Coins are only for playing inside Plus Games and cannot be withdrawn, sold or exchanged for money. If a purchase is refunded, its coins are removed from your wallet.',
-    support: c => `Payment problem? Contact ${c} with the receipt from your Telegram payment.`,
-    noSupport: 'Payment support is not available yet. Please keep the receipt from your Telegram payment.',
+    terms: b => `Plus Games is played with real US dollars, 21+ only. You deposit in crypto (USDT or TRX) and your balance is shown in dollars. `
+      + `Your first deposit of at least ${b.min} gets a ${b.pct}% bonus, up to ${b.max}. Bonus money is locked: to turn it into cash, bet ${b.wagerX} times the bonus within ${b.days} days, `
+      + `with bets of at most ${b.maxBet} while the bonus is active. A bonus turns into at most ${b.convertX} times its amount in cash. Withdrawing before that cancels what is left of the bonus. Play responsibly.`,
+    support: c => `Problem with a deposit? Contact ${c} with the amount, the network and your transaction id.`,
+    noSupport: 'Payment support is not available yet. Please keep the transaction id of your deposit.',
   },
   fa: {
     saved: 'زبان بات فارسی شد ✅ هر وقت خواستی با /language عوضش کن.',
     lobby: '🏠 ورود به لابی بازی‌ها',
-    paid: '✅ پرداخت انجام شد و سکه‌ها به کیف پولت اضافه شدند.',
-    terms: 'بسته‌های سکه کالای دیجیتال‌اند. با Telegram Stars یا ارز دیجیتال پرداخت می‌شوند و بلافاصله به کیف پولت اضافه می‌شوند. سکه‌ها فقط برای بازی داخل پلاس گیمز هستند و قابل برداشت، فروش یا تبدیل به پول نیستند. اگر خریدی بازپرداخت شود، سکه‌های آن از کیف پولت کم می‌شود.',
-    support: c => `مشکلی در پرداخت داری؟ رسید پرداخت تلگرام را برای ${c} بفرست.`,
-    noSupport: 'پشتیبانی پرداخت هنوز راه نیفتاده. لطفاً رسید پرداخت تلگرامت را نگه دار.',
+    terms: b => `در پلاس گیمز با دلار واقعی آمریکا بازی می‌کنی و فقط بالای ۲۱ سال مجاز است. واریز با ارز دیجیتال (USDT یا TRX) انجام می‌شود و موجودی‌ات به دلار نشان داده می‌شود. `
+      + `اولین واریزت اگر دست‌کم ${b.min} باشد، ${b.pct}٪ بونوس تا سقف ${b.max} می‌گیرد. پول بونوس قفل است: برای تبدیلش به پول نقد باید ظرف ${b.days} روز ${b.wagerX} برابر مبلغ بونوس شرط ببندی، `
+      + `و تا وقتی بونوس فعال است هر شرط حداکثر ${b.maxBet} است. هر بونوس حداکثر به ${b.convertX} برابر مبلغش پول نقد تبدیل می‌شود. اگر قبل از آن برداشت کنی، باقی‌مانده بونوس لغو می‌شود. مسئولانه بازی کن.`,
+    support: c => `مشکلی در واریز داری؟ مبلغ، شبکه و شناسه تراکنشت را برای ${c} بفرست.`,
+    noSupport: 'پشتیبانی پرداخت هنوز راه نیفتاده. لطفاً شناسه تراکنش واریزت را نگه دار.',
   },
 };
+const money = c => `$${(c / CENTS).toLocaleString('en-US')}`;
+const BONUS_TERMS = { min: money(BONUS.minDeposit), pct: BONUS.pct, max: money(BONUS.max), wagerX: BONUS.wagerX, days: BONUS.days, maxBet: money(BONUS.maxBet), convertX: BONUS.convertX };
 const langOf = async uid => {
   const { rows: [u] } = await (await getDb()).query('SELECT lang FROM users WHERE id=$1', [uid]);
   return u?.lang ?? null;
@@ -348,7 +306,6 @@ const askLang = chat_id => tgSend({ chat_id, text: ASK_LANG, reply_markup: { key
 // The /start welcome: who we are, the games, the gifts, fairness, then the game buttons.
 // Numbers come from the real settings, so the text never promises more than the app gives.
 const htmlEsc = v => String(v).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-const coins = n => (n / CENTS).toLocaleString('en-US');
 const GAME_LINES = {
   en: { mines: '💎 <b>Mines</b> · open the safe tiles, dodge the mines', penalty: '⚽ <b>Penalty</b> · pick a corner and beat the keeper',
     hilo: '🃏 <b>Higher or Lower</b> · call the next card', crash: '🚀 <b>Crash</b> · cash out before it blows', roulette: '🎡 <b>Roulette</b> · red, black or your lucky number', poop: '💩 <b>Poop</b> · the luckiest little poop' },
@@ -357,23 +314,23 @@ const GAME_LINES = {
 };
 function welcomeText(lang, name) {
   const games = ENABLED.map(id => GAME_LINES[lang][id]).join('\n');
-  const start = coins(START_BALANCE), daily = coins(DAILY_STEPS.at(-1));
+  const b = BONUS_TERMS;
   const who = name ? ` ${htmlEsc(name.slice(0, 32))}` : '';
   return lang === 'fa' ? [
     `👋 <b>سلام${who}، به پلاس گیمز خوش آمدی!</b>`,
-    'سریع‌ترین بازی‌های تلگرام، همه در یک اپ و با یک کیف پول. هر دور فقط چند ثانیه طول می‌کشد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
+    'سریع‌ترین بازی‌های تلگرام، همه در یک اپ و با یک کیف پول دلاری. هر دور فقط چند ثانیه طول می‌کشد و هر وقت بخواهی جایزه‌ات را می‌گیری.',
     `🕹 <b>بازی‌ها</b>\n${games}`,
-    `🎁 <b>هدیه‌ها</b>\n• ${start} سکه رایگان برای شروع\n• جایزه روزانه تا ${daily} سکه، اگر هر روز سر بزنی\n• هفته‌ای یک بار رتبه‌بندی برترین‌ها`,
+    `🎁 <b>هدیه خوش‌آمد</b>\n• ${b.pct}٪ بونوس روی اولین واریز، تا سقف ${b.max}\n• هفته‌ای یک بار رتبه‌بندی برترین‌ها`,
     '🔒 <b>منصفانه و قابل بررسی</b>\nنتیجه هر دور قبل از شروع با یک کد مخفی قفل می‌شود و بعد از بازی خودت می‌توانی آن را بررسی کنی.',
-    '<i>سکه‌ها مجازی‌اند و فقط برای بازی داخل پلاس گیمز هستند.</i>',
+    '<i>بازی با پول واقعی، فقط بالای ۲۱ سال. شرایط بونوس: /terms</i>',
     '👇 <b>یک بازی انتخاب کن یا وارد لابی شو:</b>',
   ].join('\n\n') : [
     `👋 <b>Hi${who}, welcome to Plus Games!</b>`,
-    'The fastest games on Telegram, all in one app with one wallet. Every round takes seconds, and you can collect your prize whenever you like.',
+    'The fastest games on Telegram, all in one app with one dollar wallet. Every round takes seconds, and you can collect your prize whenever you like.',
     `🕹 <b>Games</b>\n${games}`,
-    `🎁 <b>Gifts</b>\n• ${start} free coins to start\n• A daily reward of up to ${daily} coins when you come back every day\n• A weekly leaderboard of the top players`,
+    `🎁 <b>Welcome gift</b>\n• A ${b.pct}% bonus on your first deposit, up to ${b.max}\n• A weekly leaderboard of the top players`,
     '🔒 <b>Provably fair</b>\nEvery round is locked by a secret code before it starts, and you can check it yourself once it ends.',
-    '<i>Coins are virtual and only for playing inside Plus Games.</i>',
+    '<i>Real-money games, 21+ only. Bonus terms: /terms</i>',
     '👇 <b>Pick a game or open the lobby:</b>',
   ].join('\n\n');
 }
@@ -399,26 +356,21 @@ async function sendWelcome(chat_id, lang, name) {
 
 app.post('/bot', async (req, res) => {
   if (!WEBHOOK_SECRET || req.get('x-telegram-bot-api-secret-token') !== WEBHOOK_SECRET) return res.sendStatus(401);
-  // Stars: Telegram waits at most 10 seconds for this answer before it cancels the payment
+  // Stars no longer buy anything: an old invoice someone still tries to pay is refused before any charge
   const pre = req.body?.pre_checkout_query;
   if (pre) {
-    const error = await getDb().then(db => checkPreCheckout(db, pre)).catch(e => { console.error('pre-checkout', e); return 'Please try again in a moment.'; });
-    await tgApi(BOT_TOKEN, 'answerPreCheckoutQuery', { pre_checkout_query_id: pre.id, ok: !error, ...(error && { error_message: error }) });
+    await tgApi(BOT_TOKEN, 'answerPreCheckoutQuery', { pre_checkout_query_id: pre.id, ok: false, error_message: checkPreCheckout() });
     return res.sendStatus(200);
   }
   const msg = req.body?.message;
-  // money has moved: a database error must answer 500 so Telegram delivers this update again
-  if (msg?.successful_payment) {
-    if (await settlePayment(await getDb(), msg)) await tgSend({ chat_id: msg.chat.id, text: BOT_TEXT[await langOf(msg.from.id).catch(() => null) ?? 'en'].paid });
-    return res.sendStatus(200);
-  }
+  if (msg?.successful_payment) { console.error('unexpected Stars payment, needs review', msg.successful_payment.telegram_payment_charge_id); return res.sendStatus(200); }
   if (msg?.refunded_payment) { await refundPayment(await getDb(), msg); return res.sendStatus(200); }
   if (!msg?.text || !msg.from) return res.sendStatus(200);
   const chat_id = msg.chat.id, cmd = msg.text.trim().split(/[\s@]/)[0];
   try {
     if (cmd === '/terms' || cmd === '/paysupport') {
       const T = BOT_TEXT[await langOf(msg.from.id) ?? 'en'];
-      await tgSend({ chat_id, text: cmd === '/terms' ? T.terms : process.env.PAY_SUPPORT ? T.support(process.env.PAY_SUPPORT) : T.noSupport });
+      await tgSend({ chat_id, text: cmd === '/terms' ? T.terms(BONUS_TERMS) : process.env.PAY_SUPPORT ? T.support(process.env.PAY_SUPPORT) : T.noSupport });
     } else if (cmd === '/language') {
       await askLang(chat_id);
     } else if (Object.hasOwn(PICK, msg.text.trim()) && APP_URL) {

@@ -185,4 +185,36 @@ const FA = {
   'Pick a corner': 'یک گوشه را انتخاب کن', 'Daily bonus already claimed': 'جایزه امروز را گرفته‌ای. فردا برگرد!',
   'You still have coins to play': 'هنوز سکه برای بازی داری', 'Rescue coins are not ready yet': 'سکه کمکی هنوز آماده نیست',
   'Payment is unavailable right now, try again': 'پرداخت فعلاً در دسترس نیست. کمی بعد امتحان کن', 'Unknown coin pack': 'این بسته سکه وجود ندارد',
+
+  // real money: dollar wallet (cash + bonus), deposits and the first-deposit bonus
+  Deposit: 'واریز', 'Deposit now': 'همین حالا واریز کن', Cash: 'نقد', Bonus: 'بونوس', '{w} {n}': '{w} {n}',
+  'Bonus received': 'بونوس گرفتی', 'Bonus turned into cash': 'بونوس به پول نقد تبدیل شد', 'Bonus ended': 'بونوس تمام شد',
+  'Withdraw · coming soon': 'برداشت · به‌زودی',
+  'Bonus {n}': 'بونوس {n}', '{d} days left': '{d} روز مانده', 'Wagered {a} of {b}': '{a} از {b} شرط گردش انجام شده',
+  'Bets of up to {m} while the bonus is active. When the wagering is done, your bonus becomes cash (up to {c}).':
+    'تا وقتی بونوس فعال است هر شرط حداکثر {m} است. وقتی شرط گردش کامل شد، بونوست به پول نقد تبدیل می‌شود (تا سقف {c}).',
+  'Welcome offer': 'هدیه خوش‌آمد', '{p}% bonus on your<br>first deposit': '{p}٪ بونوس روی<br>اولین واریزت',
+  'Up to {m}. Deposit at least {d}. Bet {w}x the bonus within {n} days to turn it into cash.':
+    'تا سقف {m}. حداقل واریز {d}. برای تبدیل به پول نقد، ظرف {n} روز {w} برابر بونوس شرط ببند.',
+  '{n} deposited': '{n} به کیف پولت واریز شد', '+{n} bonus': '+{n} بونوس', 'Full bonus': 'بونوس کامل',
+  'Your first deposit gets a {p}% bonus, up to {m}.': 'اولین واریزت {p}٪ بونوس می‌گیرد، تا سقف {m}.',
+  'From {a} to {b} per deposit. Real-money play is for 21+ only.': 'هر واریز از {a} تا {b}. بازی با پول واقعی فقط برای بالای ۲۱ سال است.',
+  'Deposits are not available right now.': 'واریز فعلاً در دسترس نیست.',
+  'Your dollars are added automatically once the payment is confirmed. Send only on the network shown above.':
+    'به‌محض تأیید پرداخت، دلارها خودکار به کیف پولت اضافه می‌شوند. فقط روی شبکه‌ای که بالا نوشته شده بفرست.',
+  '🎮 Play {games} with me! Your first deposit gets a {p}% bonus, up to {m}.': '🎮 بیا با هم {games} بازی کنیم! اولین واریزت {p}٪ بونوس می‌گیرد، تا سقف {m}.',
+  'You get a <b>{r}</b> bonus when a friend deposits at least {d} and plays it through within {x} days of joining. Your friend gets the usual first-deposit bonus.':
+    'وقتی دوستت ظرف {x} روز از عضویتش دست‌کم {d} واریز کند و همان مبلغ را بازی کند، <b>{r}</b> بونوس می‌گیری. دوستت هم بونوس معمول اولین واریز را می‌گیرد.',
+  '{n} bonus earned': '{n} بونوس گرفتی', 'Deposited · playing': 'واریز کرده · در حال بازی', 'No deposit yet': 'هنوز واریز نکرده',
+  'Bets are {bets}. You play with real US dollars: 21+ only. Play responsibly.': 'مبلغ شرط‌ها: {bets}. با دلار واقعی آمریکا بازی می‌کنی و فقط بالای ۲۱ سال مجاز است. مسئولانه بازی کن.',
+  'by profit · resets Saturday': 'بر اساس سود · شنبه‌ها از نو',
+  'Choose your bet: {bets}.': 'مقدار شرط را انتخاب کن: {bets}.',
+  'Choose your bet: {bets}, and press Play.': 'مقدار شرط را انتخاب کن ({bets}) و «شروع» را بزن.',
+  'Choose your bet: {bets}, and press Deal. A card is turned face up.': 'مقدار شرط را انتخاب کن ({bets}) و «پخش کارت» را بزن تا اولین کارت رو شود.',
+  'Cash out after any right guess. The round ends by itself after {g} right guesses or a ${c} win.':
+    'بعد از هر حدس درست می‌توانی جایزه‌ات را بگیری. دور بعد از {g} حدس درست یا رسیدن به ${c} برد خودکار تمام می‌شود.',
+  'Not enough balance': 'موجودی کافی نداری',
+  'Max bet is $5 while your bonus is active': 'تا وقتی بونوس فعال است، حداکثر شرط ۵ دلار است',
+  'Bet must be one of $0.50, $1, $2, $5, $10, $20': 'شرط فقط یکی از این مبالغ است: $0.50، $1، $2، $5، $10، $20',
+  'Deposit must be a whole amount from $10 to $1000': 'مبلغ واریز باید عددی صحیح از ۱۰ تا ۱۰۰۰ دلار باشد',
 };

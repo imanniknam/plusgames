@@ -1,4 +1,4 @@
-// Release 2-1: Penalty, Higher or Lower, the daily streak, rescue coins, staged referrals and source tracking.
+// Release 2-1: Penalty, Higher or Lower, referrals and source tracking, levels (now in US dollars).
 // Same harness as api.test.js: real HTTP, dev auth header, in-memory PGlite unless TEST_DATABASE_URL is set.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,13 +29,21 @@ after(async () => {
   }
 });
 
+// Every player starts at $0: each test player gets a $100 cash deposit (no first-deposit bonus) before their first request.
+const { move } = await import('../lib/core.js');
+const fund = async uid => { const db = await (await import('../lib/db.js')).getDb(); await db.tx(q => move(q, uid, 'cash', 'deposit', 100 * 100)); };
 let uidSeq = -(Date.now() % 1e9) - 5e8; // negative and apart from api.test.js ids
 const client = (uid = --uidSeq, start) => {
-  const c = async (method, path, body) => {
+  let ready;
+  const call = async (method, path, body) => {
     const headers = { 'content-type': 'application/json', 'x-dev-user': String(uid) };
     if (start) headers['x-dev-start'] = start;
     const r = await fetch(origin + '/api' + path, { method, headers, body: body && JSON.stringify(body) });
     return { status: r.status, ...(await r.json()) };
+  };
+  const c = async (method, path, body) => {
+    await (ready ??= call('GET', '/state').then(() => fund(uid)));
+    return call(method, path, body);
   };
   c.uid = uid;
   return c;
@@ -110,7 +118,7 @@ test('rate limit: a burst of 6, then 3 per second', () => {
 // ---------- penalty over HTTP ----------
 test('penalty: keepers hidden while live, retried shot is a no-op, cash out once', async () => {
   const c = client();
-  let g = (await c('POST', '/penalty/bet', { bet: 100 })).game;
+  let g = (await c('POST', '/penalty/bet', { bet: 10 })).game;
   assert.equal(g.seed, undefined); assert.deepEqual(g.keepers, []);
   assert.equal((await c('POST', '/penalty/cashout')).status, 400); // no goal yet
   for (let tries = 0; ; tries++) {
@@ -118,7 +126,7 @@ test('penalty: keepers hidden while live, retried shot is a no-op, cash out once
     const { rows: [row] } = await dbq(`SELECT seed FROM games WHERE id=$1`, [g.id]);
     const zone = (penalty.keeper(row.seed, 0) + 1) % 5;
     g = (await c('POST', '/penalty/shoot', { zone, shot: 0 })).game;
-    assert.equal(g.status, 'active'); assert.equal(g.goals, 1); assert.equal(g.cashout, 115);
+    assert.equal(g.status, 'active'); assert.equal(g.goals, 1); assert.equal(g.cashout, 11.5);
     const again = (await c('POST', '/penalty/shoot', { zone, shot: 0 })).game; // retry of the same shot
     assert.equal(again.shots.length, 1);
     break;
@@ -127,37 +135,37 @@ test('penalty: keepers hidden while live, retried shot is a no-op, cash out once
   const rs = await Promise.all(Array.from({ length: 5 }, () => c('POST', '/penalty/cashout')));
   const ok = rs.filter(r => r.status === 200);
   assert.equal(ok.length, 1);
-  assert.equal(ok[0].balance, before + 115);
+  assert.equal(ok[0].balance, before + 11.5);
   assert.deepEqual(ok[0].game.keepers, penalty.keepersFromSeed(ok[0].game.seed));
   assert.equal(createHash('sha256').update(ok[0].game.seed).digest('hex'), ok[0].game.seedHash);
 });
 
 test('penalty: shooting at the keeper loses; five goals auto-pay 2.01x', async () => {
   const c = client();
-  let g = (await c('POST', '/penalty/bet', { bet: 10 })).game;
+  let g = (await c('POST', '/penalty/bet', { bet: 1 })).game;
   let { rows: [row] } = await dbq(`SELECT seed FROM games WHERE id=$1`, [g.id]);
   g = (await c('POST', '/penalty/shoot', { zone: penalty.keeper(row.seed, 0), shot: 0 })).game;
   assert.equal(g.status, 'busted'); assert.equal(g.payout, 0);
-  g = (await c('POST', '/penalty/bet', { bet: 10 })).game;
+  g = (await c('POST', '/penalty/bet', { bet: 1 })).game;
   ({ rows: [row] } = await dbq(`SELECT seed FROM games WHERE id=$1`, [g.id]));
   for (let i = 0; i < 5; i++) g = (await c('POST', '/penalty/shoot', { zone: (penalty.keeper(row.seed, i) + 2) % 5, shot: i })).game;
-  assert.equal(g.status, 'cashed'); assert.equal(g.multiplier, 2.01); assert.equal(g.payout, 20.1);
-  assert.equal(await balance(c), 1000 - 10 - 10 + 20.1);
+  assert.equal(g.status, 'cashed'); assert.equal(g.multiplier, 2.01); assert.equal(g.payout, 2.01);
+  assert.equal(await balance(c), 100 - 1 - 1 + 2.01);
 });
 
 test('penalty: a round abandoned for a day settles itself (refund if no goal)', async () => {
   const c = client();
-  const g = (await c('POST', '/penalty/bet', { bet: 50 })).game;
+  const g = (await c('POST', '/penalty/bet', { bet: 5 })).game;
   await dbq(`UPDATE games SET created_at = now() - interval '25 hours' WHERE id=$1`, [g.id]);
   const s = await c('GET', '/state');
   assert.equal(s.game, null);
-  assert.equal(s.user.balance, 1000);
+  assert.equal(s.user.balance, 100);
 });
 
 // ---------- higher or lower over HTTP ----------
 test('hilo: right guesses multiply, wrong guess loses, skips limited, future card never sent', async () => {
   const c = client();
-  let g = (await c('POST', '/hilo/bet', { bet: 100 })).game;
+  let g = (await c('POST', '/hilo/bet', { bet: 10 })).game;
   assert.equal(g.cards.length, 1); assert.equal(g.seed, undefined);
   const { rows: [row] } = await dbq(`SELECT seed FROM games WHERE id=$1`, [g.id]);
   assert.equal((await c('POST', '/hilo/cashout')).status, 400);
@@ -173,9 +181,9 @@ test('hilo: right guesses multiply, wrong guess loses, skips limited, future car
   const replay = (await c('POST', '/hilo/play', { pick, step: n })).game; // retried request
   assert.equal(replay.actions.length, n + 1);
   const cash = await c('POST', '/hilo/cashout');
-  assert.equal(cash.game.status, 'cashed'); assert.equal(cash.game.payout, Math.round(expect * 100)); // 100-coin bet: payout in coins = multiplier × 100
+  assert.equal(cash.game.status, 'cashed'); assert.equal(cash.game.payout, Math.round(expect * 1000) / 100); // $10 bet: payout = multiplier × $10
   // a losing pick
-  g = (await c('POST', '/hilo/bet', { bet: 10 })).game;
+  g = (await c('POST', '/hilo/bet', { bet: 1 })).game;
   const { rows: [r2] } = await dbq(`SELECT seed FROM games WHERE id=$1`, [g.id]);
   const nx = hilo.card(r2.seed, 1).rank, o2 = hilo.options(g.cards[0].rank);
   const lose = !o2.hi.wins(nx) ? 'hi' : !o2.lo.wins(nx) ? 'lo' : null;
@@ -185,10 +193,10 @@ test('hilo: right guesses multiply, wrong guess loses, skips limited, future car
   } else await c('POST', '/hilo/play', { pick: 'hi', step: 0 }); // both sides win (equal ranks): nothing to test
 });
 
-test('hilo: payout capped at 10,000 coins and auto cashed', async () => {
+test('hilo: payout capped at $10,000 and auto cashed', async () => {
   const c = client();
-  const g = (await c('POST', '/hilo/bet', { bet: 100 })).game;
-  await dbq(`UPDATE games SET mult_x100 = 9999 WHERE id=$1`, [g.id]); // pretend a long winning run: any right guess now reaches the cap
+  const g = (await c('POST', '/hilo/bet', { bet: 10 })).game;
+  await dbq(`UPDATE games SET mult_x100 = 99999 WHERE id=$1`, [g.id]); // pretend a long winning run: any right guess now reaches the cap
   const { rows: [row] } = await dbq(`SELECT seed FROM games WHERE id=$1`, [g.id]);
   const o = hilo.options(g.cards[0].rank), next = hilo.card(row.seed, 1).rank;
   const pick = o.hi.wins(next) ? 'hi' : 'lo';
@@ -199,113 +207,66 @@ test('hilo: payout capped at 10,000 coins and auto cashed', async () => {
 test('bad payloads on the new games are clean 4xx and never charged', async () => {
   const c = client();
   for (const [path, body] of [
-    ['/penalty/bet', { bet: 5 }], ['/penalty/shoot', { zone: 0 }], ['/penalty/cashout', {}], ['/hilo/bet', { bet: '10' }],
+    ['/penalty/bet', { bet: 3 }], ['/penalty/shoot', { zone: 0 }], ['/penalty/cashout', {}], ['/hilo/bet', { bet: '10' }],
     ['/hilo/play', { pick: 'hi' }], ['/hilo/play', { pick: 'up' }], ['/hilo/play', { pick: '__proto__' }], ['/hilo/cashout', {}],
   ]) {
     const r = await c('POST', path, body);
     assert.ok(r.status >= 400 && r.status < 500, `${path} ${JSON.stringify(body)} -> ${r.status}`);
   }
-  await c('POST', '/penalty/bet', { bet: 10 });
+  await c('POST', '/penalty/bet', { bet: 1 });
   for (const zone of [-1, 5, 1.5, '1', null]) assert.equal((await c('POST', '/penalty/shoot', { zone })).status, 400);
-  assert.equal(await balance(c), 990);
-});
-
-// ---------- economy ----------
-test('daily streak: 100, 120, 150 … 500, then stays; a 48h gap restarts at day 1', async () => {
-  const c = client();
-  const got = [];
-  for (let d = 0; d < 9; d++) {
-    const r = await c('POST', '/bonus');
-    assert.equal(r.status, 200, JSON.stringify(r));
-    got.push(r.amount);
-    assert.equal((await c('POST', '/bonus')).status, 429); // twice in a day
-    await dbq(`UPDATE users SET last_bonus_at = last_bonus_at - interval '25 hours' WHERE id=$1`, [c.uid]);
-  }
-  assert.deepEqual(got, [100, 120, 150, 200, 250, 300, 500, 500, 500]);
-  await dbq(`UPDATE users SET last_bonus_at = now() - interval '49 hours' WHERE id=$1`, [c.uid]);
-  assert.equal((await c('GET', '/state')).user.bonusDay, 1);
-  assert.equal((await c('POST', '/bonus')).amount, 100);
-});
-
-test('rescue: only when broke with no round in play, then every 6 hours', async () => {
-  const c = client();
-  assert.equal((await c('POST', '/rescue')).status, 429); // still has 1000
-  await dbq(`UPDATE users SET balance = 500 WHERE id=$1`, [c.uid]); // 5 coins
-  await dbq(`INSERT INTO ledger (user_id, kind, amount, balance_after) VALUES ($1,'bonus',-99500,500)`, [c.uid]); // keep the ledger whole
-  assert.equal((await c('GET', '/state')).user.rescue.available, true);
-  const rs = await Promise.all(Array.from({ length: 4 }, () => c('POST', '/rescue')));
-  assert.equal(rs.filter(r => r.status === 200).length, 1);
-  assert.equal(await balance(c), 205);
-  await dbq(`UPDATE users SET balance = 500 WHERE id=$1`, [c.uid]);
-  await dbq(`INSERT INTO ledger (user_id, kind, amount, balance_after) VALUES ($1,'bonus',-20000,500)`, [c.uid]);
-  assert.equal((await c('POST', '/rescue')).status, 429); // too soon
-  await dbq(`UPDATE users SET last_rescue_at = now() - interval '7 hours' WHERE id=$1`, [c.uid]);
-  assert.equal((await c('POST', '/rescue')).status, 200);
+  assert.equal(await balance(c), 99);
 });
 
 // ---------- referrals and sources ----------
-test('referral: welcome + signup reward at once, the big reward only after real play on 2 days', async () => {
+// (the deposit-based referral reward itself is covered in usd.test.js)
+test('referral: playing less than the friend deposited never rewards the inviter; source is stored once', async () => {
   const inviter = client();
   await inviter('GET', '/state');
-  const friend = client(undefined, `ref_${inviter.uid}`);
-  assert.equal(await balance(friend), 1300);
-  assert.equal(await balance(inviter), 1100);
-  let list = await inviter('GET', '/referrals');
-  assert.equal(list.items.length, 1); assert.equal(list.items[0].status, 'pending');
-  for (let i = 0; i < 10; i++) {
-    const g = (await friend('POST', '/hilo/bet', { bet: 10 })).game;
-    await friend('POST', '/hilo/play', { pick: 'hi', step: 0 });
-    if ((await friend('GET', '/state')).game) await friend('POST', '/hilo/cashout');
-    if (i === 4) await dbq(`UPDATE games SET created_at = created_at - interval '2 days' WHERE user_id=$1`, [friend.uid]);
-    assert.ok(g.id);
-  }
-  list = await inviter('GET', '/referrals');
-  assert.equal(list.items[0].status, 'active');
-  assert.equal(await balance(inviter), 1500);
-});
-
-test('referral: rounds on a single day do not activate; source is stored once', async () => {
-  const inviter = client();
-  await inviter('GET', '/state');
-  const friend = client(undefined, `ref_${inviter.uid}`);
-  for (let i = 0; i < 10; i++) {
-    await friend('POST', '/penalty/bet', { bet: 10 });
+  const friend = client(undefined, `ref_${inviter.uid}`); // deposits $100 (test funding)
+  for (let i = 0; i < 10; i++) { // $10 wagered of the $100 deposited
+    await friend('POST', '/penalty/bet', { bet: 1 });
     await friend('POST', '/penalty/shoot', { zone: 0, shot: 0 });
     if ((await friend('GET', '/state')).game) await friend('POST', '/penalty/cashout');
   }
   assert.equal((await inviter('GET', '/referrals')).items[0].status, 'pending');
-  assert.equal(await balance(inviter), 1100);
+  const inv = (await inviter('GET', '/state')).user;
+  assert.deepEqual([inv.balance, inv.bonus], [100, 0]);
   const ad = client(undefined, 'src_sport_tv');
   await ad('GET', '/state');
   const { rows: [u] } = await dbq('SELECT source, referred_by FROM users WHERE id=$1', [ad.uid]);
   assert.deepEqual([u.source, u.referred_by], ['sport_tv', null]);
 });
 
-test('ledger invariant after all of the above: balance == sum(ledger), never negative', async () => {
-  const { rows } = await dbq(`SELECT u.id, u.balance, COALESCE(SUM(l.amount),0) AS total FROM users u LEFT JOIN ledger l ON l.user_id=u.id
-    WHERE u.id < 0 GROUP BY u.id`);
+test('ledger invariant after all of the above: cash and bonus == sum(ledger) per wallet, never negative', async () => {
+  const { rows } = await dbq(`SELECT u.id, u.balance, u.bonus,
+      COALESCE(SUM(l.amount) FILTER (WHERE l.wallet='cash'),0) AS cash, COALESCE(SUM(l.amount) FILTER (WHERE l.wallet='bonus'),0) AS bonus_sum
+    FROM users u LEFT JOIN ledger l ON l.user_id=u.id WHERE u.id < 0 GROUP BY u.id`);
   assert.ok(rows.length > 5);
-  for (const u of rows) assert.equal(Number(u.balance), Number(u.total), `user ${u.id}`);
+  for (const u of rows) {
+    assert.equal(Number(u.balance), Number(u.cash), `user ${u.id}`);
+    assert.equal(Number(u.bonus), Number(u.bonus_sum), `user ${u.id} bonus`);
+  }
 });
 
 // ---------- levels ----------
-test('levels: XP per round (not per coin), no XP for refunds, 600 XP a day at most', async () => {
+test('levels: XP per round (not per dollar), no XP for refunds, 600 XP a day at most', async () => {
   const { levelOf, levelFloor } = await import('../server.js');
   assert.deepEqual([levelFloor(1), levelFloor(2), levelFloor(5), levelFloor(10)], [0, 200, 3200, 16200]);
   assert.deepEqual(levelOf(199), { level: 1, xp: 199, from: 0, to: 200 });
   assert.equal(levelOf(3200).level, 5);
   const c = client();
-  await c('POST', '/penalty/bet', { bet: 100 });
+  await c('POST', '/penalty/bet', { bet: 10 });
   await c('POST', '/penalty/shoot', { zone: 0, shot: 0 });
   if ((await c('GET', '/state')).game) await c('POST', '/penalty/cashout');
   let p = await c('GET', '/profile');
-  assert.deepEqual([p.xp, p.level], [15, 1]); // 5 + 100/10
+  assert.deepEqual([p.xp, p.level], [10, 1]); // 5 + 1 per $2 of a $10 bet
   // a refunded (abandoned, untouched) round gives nothing
-  const g = (await c('POST', '/penalty/bet', { bet: 10 })).game;
+  const g = (await c('POST', '/penalty/bet', { bet: 1 })).game;
   await dbq(`UPDATE games SET created_at = now() - interval '25 hours' WHERE id=$1`, [g.id]);
   await c('GET', '/state');
-  assert.equal((await c('GET', '/profile')).xp, 15);
-  // a heavy day is capped: pretend 80 rounds of 100 coins finished today
+  assert.equal((await c('GET', '/profile')).xp, 10);
+  // a heavy day is capped: pretend 80 rounds of $100 finished today
   for (let i = 0; i < 80; i++) await dbq(`INSERT INTO games (user_id, game, bet, status, seed, seed_hash, ended_at) VALUES ($1,'penalty',10000,'busted','s','h',now())`, [c.uid]);
   p = await c('GET', '/profile');
   assert.equal(p.xp, 600); assert.equal(p.level, 2);
