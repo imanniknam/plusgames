@@ -1,4 +1,4 @@
-import { COIN, S, api, bindFair, dollars, fmt, haptic, maxBet, makeAct, rid, setBalance } from '../core.js';
+import { COIN, S, api, bindFair, betControl, bindBetInput, dollars, fmt, haptic, stepBet, makeAct, rid, setBalance } from '../core.js';
 import * as fx from '../fx.js';
 import { I } from '../icons.js';
 import { t } from '../i18n.js';
@@ -49,14 +49,14 @@ export default function mount(root, { initial, refresh, resync }) {
       <div class="bsheet-back" data-close><section class="bsheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
         <header><h3 id="sheetT">${I.help}${t('How to play')}</h3><button type="button" class="x" data-close aria-label="${t('Close')}">${I.close}</button></header>
         <ol class="rules">
-          <li>${t('Choose your bet: {bets}, and press Deal. A card is turned face up.', { bets: bets.map(dollars).join(', ') })}</li>
+          <li>${t('Choose your bet: {bets}, and press Deal. A card is turned face up.', { bets: `${dollars(S.config.bet.min)}–${dollars(S.config.bet.max)}` })}</li>
           <li>${t('Guess whether the next card is <b>higher or same</b>, or <b>lower or same</b>. A same rank wins either way.')}</li>
           <li>${t('2 is the lowest card and Ace the highest; suits do not matter. On an Ace you pick "Same" or "Lower"; on a 2, "Same" or "Higher".')}</li>
           <li>${t('Each button shows its chance and the multiplier you reach if right. Every right guess multiplies; a wrong one loses the bet.')}</li>
           <li>${t('Every card is drawn from a fresh deck, so counting cards does not help. You may skip a card {n} times per round.', { n: cfg.maxSkips })}</li>
           <li>${t('Cash out after any right guess. The round ends by itself after {g} right guesses or a ${c} win.', { g: cfg.maxGuesses, c: fmt(cfg.winCap) })}</li>
         </ol>
-        <p class="note">${t('Coins are virtual and have no cash value.')}</p>
+        <p class="note">${t('Real US dollars, 21+ only. Play responsibly.')}</p>
       </section></div>`;
     if (sheet === 'fair') {
       const over = g && g.status !== 'active';
@@ -74,7 +74,7 @@ export default function mount(root, { initial, refresh, resync }) {
   function render() {
     const active = g?.status === 'active';
     const cur = g ? g.cards.at(-1) : null, trail = g ? g.cards.slice(0, -1).slice(-7) : [];
-    const i = bets.indexOf(S.bet), betLocked = active || act.busy;
+    const betLocked = active || act.busy;
     const cta = active && g.guesses ? [`${I.cash}${t('Cash out')} <small>${dollars(g.cashout)}</small>`, 'cash', act.busy]
       : active ? [t('Make your guess'), 'wait', true]
       : S.user.balance < S.bet ? [t('Not enough balance'), '', true]
@@ -97,10 +97,7 @@ export default function mount(root, { initial, refresh, resync }) {
       </div>
       <div class="console">
         <div class="ctl-row">
-          <div class="ctl-box bet"><span class="lbl">${I.stack}<span>${t('Bet')}</span></span>
-            <button type="button" class="step-btn" data-step="-1" aria-label="${t('Lower bet')}" ${betLocked || i <= 0 ? 'disabled' : ''}>${I.minus}</button>
-            <output aria-live="polite" aria-label="${t('Bet amount')}">${dollars(S.bet)}</output>
-            <button type="button" class="step-btn" data-step="1" aria-label="${t('Raise bet')}" ${betLocked || i >= bets.length - 1 || bets[i + 1] > maxBet() ? 'disabled' : ''}>${I.plus}</button></div>
+          <div class="ctl-box bet">${betControl(betLocked)}</div>
           <div class="ctl-box mines" aria-label="${t('Cards 2 to Ace')}"><b dir="ltr">2–A</b><small>${t('Ace high')}</small></div>
         </div>
         <div aria-live="polite">${panel(active)}</div>
@@ -151,7 +148,7 @@ export default function mount(root, { initial, refresh, resync }) {
     const pk = t.closest('[data-pick]');
     if (pk && !pk.disabled) return pick(pk.dataset.pick);
     const step = t.closest('[data-step]');
-    if (step && !step.disabled) { S.bet = bets[Math.max(0, Math.min(bets.length - 1, bets.indexOf(S.bet) + Number(step.dataset.step)))]; haptic('selectionChanged'); return render(); }
+    if (step && !step.disabled) { S.bet = stepBet(Number(step.dataset.step)); haptic('selectionChanged'); return render(); }
     if (t.closest('[data-fair]')) return openSheet('fair');
     if (t.closest('[data-help-open]')) return openSheet('help');
     if (t.closest('[data-cta]')) act.run(async () => {
@@ -168,6 +165,7 @@ export default function mount(root, { initial, refresh, resync }) {
   const onKey = e => { if (e.key === 'Escape' && sheet) closeSheet(); };
   addEventListener('game-help', onHelp);
   addEventListener('keydown', onKey);
+  bindBetInput(root, v => { S.bet = v; haptic('selectionChanged'); render(); });
   bindFair(root, () => g);
   render();
   return { destroy() { removeEventListener('game-help', onHelp); removeEventListener('keydown', onKey); } };

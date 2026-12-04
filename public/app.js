@@ -290,7 +290,7 @@ const RENDER = {
   async profile() {
     const sheet = {
       fair: `<p>${t("Every round's result is fixed by a secret seed <b>before</b> you play. You see its SHA-256 fingerprint up front; when the round ends the seed is revealed.")}</p><p>${t('Open "Provably fair" under any game and tap <b>Verify</b>: your phone recomputes the result from the seed.')}</p>`,
-      help: `${Object.values(GAMES).map(m => `<p>${m.icon.length < 4 ? m.icon + ' ' : ''}${t(m.help)}</p>`).join('')}<p>${t('Bets are {bets}. You play with real US dollars: 21+ only. Play responsibly.', { bets: S.config.bets.map(b => `$${fmt(b)}`).join(', ') })}</p>`,
+      help: `${Object.values(GAMES).map(m => `<p>${m.icon.length < 4 ? m.icon + ' ' : ''}${t(m.help)}</p>`).join('')}<p>${t('Bets are {bets}. You play with real US dollars: 21+ only. Play responsibly.', { bets: `$${fmt(S.config.bet.min)}–$${fmt(S.config.bet.max)}` })}</p>`,
       lang: `<div class="lang-row">${langButtons()}</div>`,
     };
     const item = (k, icon, label) => `<button type="button" class="panel" data-sheet="${k}" aria-expanded="${openSheet === k}"><span>${icon}</span>${label}<span class="chev">${I.chevron}</span></button>

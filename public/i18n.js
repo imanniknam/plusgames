@@ -215,6 +215,14 @@ const FA = {
     'بعد از هر حدس درست می‌توانی جایزه‌ات را بگیری. دور بعد از {g} حدس درست یا رسیدن به ${c} برد خودکار تمام می‌شود.',
   'Not enough balance': 'موجودی کافی نداری',
   'Max bet is $5 while your bonus is active': 'تا وقتی بونوس فعال است، حداکثر شرط ۵ دلار است',
-  'Bet must be one of $0.50, $1, $2, $5, $10, $20': 'شرط فقط یکی از این مبالغ است: $0.50، $1، $2، $5، $10، $20',
+  'Bet must be a whole amount from $1 to $100': 'مبلغ شرط باید یک عدد رُند بین $1 تا $100 باشد',
   'Deposit must be a whole amount from $10 to $1000': 'مبلغ واریز باید عددی صحیح از ۱۰ تا ۱۰۰۰ دلار باشد',
+  'Type a bet from {a} to {b}': 'مبلغ شرط را از {a} تا {b} وارد کن',
+  'Bets are from {a} to {b}': 'شرط باید از {a} تا {b} باشد',
+  'Real US dollars, 21+ only. Play responsibly.': 'دلار واقعی آمریکا، فقط بالای ۲۱ سال. مسئولانه بازی کن.',
+  Bombs: 'بمب‌ها', Top: 'حداکثر',
+  'Top multiplier with {m} bombs': 'بیشترین ضریب با {m} بمب',
+  'Pick how many bombs hide among the {c} tiles: {a} to {b}. More bombs, bigger multipliers.':
+    'انتخاب کن چند بمب بین {c} خانه پنهان باشد: از {a} تا {b}. بمب بیشتر، ضریب بزرگ‌تر.',
+  'Bombs must be from 2 to 8': 'تعداد بمب‌ها باید از ۲ تا ۸ باشد',
 };

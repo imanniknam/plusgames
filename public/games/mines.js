@@ -1,23 +1,28 @@
-import { COIN, S, api, bindFair, dollars, fmt, haptic, maxBet, makeAct, rid, setBalance } from '../core.js';
+import { S, api, betControl, bindBetInput, bindFair, dollars, fmt, haptic, makeAct, rid, setBalance, stepBet } from '../core.js';
 import * as fx from '../fx.js';
 import { BOMB, GEM, I, MARK } from '../icons.js';
 import { t } from '../i18n.js';
 
 export default function mount(root, { initial, refresh, resync }) {
-  const cfg = S.config.games.mines, bets = S.config.bets, SAFE = cfg.cells - cfg.mines;
+  const cfg = S.config.games.mines;
+  // The player picks the bomb count (cfg.minMines..cfg.maxMines) before the round; a live round keeps its own count.
+  S.mines ??= cfg.mines;
   let g = initial, pending = null, fresh = null; // pending: tile waiting on the server; fresh: tile just opened (animates once)
   let play = null; // effect to run on the next settled render (the board is rebuilt on every render)
   let sheet = null; // 'help' | 'fair' | null
   const act = makeAct(render, async () => { g = await resync(); });
-  if (g?.status === 'active') S.bet = g.bet; // a resumed round shows its real bet, not the default chip
+  if (g?.status === 'active') { S.bet = g.bet; S.mines = g.count; } // a resumed round shows its real bet and bombs
+  const bombs = () => (g?.status === 'active' ? g.count : S.mines); // the count the next pick or the next round uses
+  const safeOf = m => cfg.cells - m;
+  const ladder = () => cfg.ladders[bombs()];
 
   const x2 = n => `${n.toFixed(2)}x`;
   function panel(active) {
     const k = g?.revealed.length ?? 0;
     if (g && !active) return g.won
       ? `<div class="mx won">${I.gauge}<div><small>${t('You won')}</small><span class="mx-now" dir="ltr">+${dollars(g.net)}</span></div><div class="mx-next"><small>${t('Cashed at')}</small><b>${x2(g.multiplier)}</b></div></div>`
-      : `<div class="mx lost"><span class="mini big">${BOMB}</span><div><small>${t('Boom!')}</small><span class="mx-now" dir="ltr">−${dollars(g.bet)}</span></div><div class="mx-next"><small>${t('Safe tiles')}</small><b>${g.safe}/${SAFE}</b></div></div>`;
-    const now = active && k ? g.multiplier : 1, next = active ? g.next : cfg.ladder[0];
+      : `<div class="mx lost"><span class="mini big">${BOMB}</span><div><small>${t('Boom!')}</small><span class="mx-now" dir="ltr">−${dollars(g.bet)}</span></div><div class="mx-next"><small>${t('Safe tiles')}</small><b>${g.safe}/${safeOf(g.count)}</b></div></div>`;
+    const now = active && k ? g.multiplier : 1, next = active ? g.next : ladder()[0];
     return `<div class="mx">${I.gauge}<div><small>${t('Current multiplier')}</small><span class="mx-now">${x2(now)}</span></div>
       <div class="mx-next"><small>${t('Next pick')}</small><b>${next ? x2(next) : '—'}</b></div></div>`;
   }
@@ -27,14 +32,15 @@ export default function mount(root, { initial, refresh, resync }) {
       <div class="bsheet-back" data-close><section class="bsheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
         <header><h3 id="sheetT">${I.help}${t('How to play')}</h3><button type="button" class="x" data-close aria-label="${t('Close')}">${I.close}</button></header>
         <ol class="rules">
-          <li>${t('Choose your bet: {bets}.', { bets: bets.map(dollars).join(', ') })}</li>
-          <li>${t('{m} bombs hide among {c} tiles. Every safe tile raises the multiplier.', { m: cfg.mines, c: cfg.cells })}</li>
+          <li>${t('Choose your bet: {bets}.', { bets: `${dollars(S.config.bet.min)}–${dollars(S.config.bet.max)}` })}</li>
+          <li>${t('Pick how many bombs hide among the {c} tiles: {a} to {b}. More bombs, bigger multipliers.', { c: cfg.cells, a: cfg.minMines, b: cfg.maxMines })}</li>
+          <li>${t('{m} bombs hide among {c} tiles. Every safe tile raises the multiplier.', { m: bombs(), c: cfg.cells })}</li>
           <li>${t('Cash out any time after the first safe tile. Hit a bomb and the bet is lost.')}</li>
-          <li>${t('Clear all {n} safe tiles to win the top prize automatically.', { n: SAFE })}</li>
+          <li>${t('Clear all {n} safe tiles to win the top prize automatically.', { n: safeOf(bombs()) })}</li>
         </ol>
-        <table class="ladder-t"><thead><tr><th>${t('Safe tiles')}</th><th>${t('Multiplier')}</th><th>${t('Pays ({n})', { n: S.bet + COIN })}</th></tr></thead>
-          <tbody>${cfg.ladder.map((m, i) => `<tr class="${g?.status === 'active' && i === g.revealed.length ? 'next' : ''}"><td>${i + 1}</td><td>${x2(m)}</td><td>${dollars(Math.round(S.bet * m * 100) / 100)}</td></tr>`).join('')}</tbody></table>
-        <p class="note">${t('Coins are virtual and have no cash value.')}</p>
+        <table class="ladder-t"><thead><tr><th>${t('Safe tiles')}</th><th>${t('Multiplier')}</th><th>${t('Pays ({n})', { n: dollars(S.bet) })}</th></tr></thead>
+          <tbody>${ladder().map((m, i) => `<tr class="${g?.status === 'active' && i === g.revealed.length ? 'next' : ''}"><td>${i + 1}</td><td>${x2(m)}</td><td>${dollars(Math.round(S.bet * m * 100) / 100)}</td></tr>`).join('')}</tbody></table>
+        <p class="note">${t('Real US dollars, 21+ only. Play responsibly.')}</p>
       </section></div>`;
     if (sheet === 'fair') {
       const over = g && g.status !== 'active';
@@ -59,7 +65,10 @@ export default function mount(root, { initial, refresh, resync }) {
       const state = c === pending ? 'pending' : c === fresh ? 'new' : '';
       cells += `<button type="button" class="tile ${cls} ${state}" data-cell="${c}" ${!active || opened || act.busy ? 'disabled' : ''} aria-label="${label}">${art}</button>`;
     }
-    const i = bets.indexOf(S.bet), betLocked = (active && k > 0) || act.busy;
+    const betLocked = (active && k > 0) || act.busy; // the bet and the bombs can change until the first tile is opened
+    const pipN = safeOf(g ? g.count : S.mines), top = ladder().at(-1);
+    const picker = Array.from({ length: cfg.maxMines - cfg.minMines + 1 }, (_, j) => cfg.minMines + j)
+      .map(m => `<button type="button" class="bchip" role="radio" aria-checked="${m === bombs()}" data-bombs="${m}" ${betLocked ? 'disabled' : ''}>${m}</button>`).join('');
     const cta = active && k ? [`${I.cash}${t('Cash out')} <small>${dollars(g.cashout)}</small>`, 'cash', act.busy]
       : active ? [t('Pick a tile'), 'wait', true]
       : S.user.balance < S.bet ? [t('Not enough balance'), '', true]
@@ -67,15 +76,13 @@ export default function mount(root, { initial, refresh, resync }) {
     root.innerHTML = `
       <div class="mboard"><div class="mgrid ${g ? '' : 'idle'}">${cells}</div></div>
       <div class="console">
+        <div class="bomb-pick" role="radiogroup" aria-label="${t('Bombs')}"><span class="lbl"><span class="mini">${BOMB}</span>${t('Bombs')}</span>${picker}</div>
         <div class="ctl-row">
-          <div class="ctl-box bet"><span class="lbl">${I.stack}<span>${t('Bet')}</span></span>
-            <button type="button" class="step-btn" data-step="-1" aria-label="${t('Lower bet')}" ${betLocked || i <= 0 ? 'disabled' : ''}>${I.minus}</button>
-            <output aria-live="polite" aria-label="${t('Bet amount')}">${dollars(S.bet)}</output>
-            <button type="button" class="step-btn" data-step="1" aria-label="${t('Raise bet')}" ${betLocked || i >= bets.length - 1 || bets[i + 1] > maxBet() ? 'disabled' : ''}>${I.plus}</button></div>
-          <div class="ctl-box mines" aria-label="${t('{m} mines in {c} tiles', { m: cfg.mines, c: cfg.cells })}"><span class="mini">${BOMB}</span><b>${cfg.mines}</b><small>/ ${cfg.cells}</small></div>
+          <div class="ctl-box bet">${betControl(betLocked)}</div>
+          <div class="ctl-box mines" aria-label="${t('Top multiplier with {m} bombs', { m: bombs() })}"><small>${t('Top')}</small><b>${x2(top)}</b></div>
         </div>
         <div aria-live="polite">${panel(active)}</div>
-        <div class="pips" aria-label="${t('{k} of {n} safe tiles', { k, n: SAFE })}">${Array.from({ length: SAFE }, (_, j) => `<i class="pip ${j < k || (over && j < g.safe) ? 'done' : ''} ${active && j === k ? 'next' : ''}"></i>`).join('')}</div>
+        <div class="pips" aria-label="${t('{k} of {n} safe tiles', { k, n: pipN })}">${Array.from({ length: pipN }, (_, j) => `<i class="pip ${j < k || (over && j < g.safe) ? 'done' : ''} ${active && j === k ? 'next' : ''}"></i>`).join('')}</div>
         <div class="act-row">
           <button type="button" class="icon-btn" data-random aria-label="${t('Open a random tile')}" ${!active || act.busy ? 'disabled' : ''}>${I.dice}</button>
           <button type="button" class="play ${cta[1]} ${act.busy ? 'busy' : ''}" data-cta ${cta[2] ? 'disabled' : ''}>${cta[0]}</button>
@@ -118,15 +125,15 @@ export default function mount(root, { initial, refresh, resync }) {
     fx.gsap.to($$('.tile.is-gem'), { scale: 1.12, duration: 0.18, yoyo: true, repeat: 1, stagger: 0.05, ease: 'power2.out' });
     unveil('center', 0.25);
     pop($('.mx-now'), 0.4);
-    const top = cfg.ladder.at(-1);
-    if (g.multiplier >= cfg.ladder[4]) { fx.confetti(g.multiplier >= top ? 110 : 60); fx.banner(t(g.multiplier >= top ? 'MAX WIN!' : 'BIG WIN!'), `${x2(g.multiplier)} · +${dollars(g.net)}`); }
+    const top = cfg.ladders[g.count].at(-1);
+    if (g.multiplier >= Math.min(top, 3.5)) { fx.confetti(g.multiplier >= top ? 110 : 60); fx.banner(t(g.multiplier >= top ? 'MAX WIN!' : 'BIG WIN!'), `${x2(g.multiplier)} · +${dollars(g.net)}`); }
   }
 
   // wins count the balance up as the coins land
   const after = r => {
     g = r.game;
     if (r.balance != null) setBalance(r.balance, g.status === 'cashed' && fx.on ? 0.75 : 0);
-    if (g.status === 'active') S.bet = g.bet; else refresh();
+    if (g.status === 'active') { S.bet = g.bet; S.mines = g.count; } else refresh();
   };
   function reveal(c) {
     if (act.busy || g?.status !== 'active' || g.revealed.includes(c)) return;
@@ -139,15 +146,15 @@ export default function mount(root, { initial, refresh, resync }) {
       haptic(g.status === 'busted' ? 'notificationOccurred' : 'impactOccurred', g.status === 'busted' ? 'error' : g.status === 'cashed' ? 'heavy' : 'light');
     });
   }
-  // before the first tile the bet can still change: the server re-prices the open round
-  function setBet(next) {
-    if (next === S.bet) return;
-    S.bet = next; haptic('selectionChanged');
+  // before the first tile the bet and the bombs can still change: the server re-prices the open round
+  function setRound(bet, mines) {
+    if (bet === S.bet && mines === S.mines) return render();
+    const prev = [S.bet, S.mines];
+    S.bet = bet; S.mines = mines; haptic('selectionChanged');
     if (g?.status !== 'active') return render();
-    const prev = g.bet;
     act.run(async () => {
-      try { after(await api('/mines/bet', { bet: S.bet, rid: rid() })); } catch (e) { S.bet = prev; throw e; }
-      play = () => pop($('.ctl-box output'), 0.5);
+      try { after(await api('/mines/bet', { bet: S.bet, mines: S.mines, rid: rid() })); } catch (e) { [S.bet, S.mines] = prev; throw e; }
+      play = () => pop($('.bchip[aria-checked="true"]'), 0.6);
     });
   }
   const openSheet = name => {
@@ -167,7 +174,9 @@ export default function mount(root, { initial, refresh, resync }) {
     const cell = t.closest('[data-cell]');
     if (cell && !cell.disabled) return reveal(Number(cell.dataset.cell));
     const step = t.closest('[data-step]');
-    if (step && !step.disabled) return setBet(bets[Math.max(0, Math.min(bets.length - 1, bets.indexOf(S.bet) + Number(step.dataset.step)))]);
+    if (step && !step.disabled) return setRound(stepBet(Number(step.dataset.step)), S.mines);
+    const bomb = t.closest('[data-bombs]');
+    if (bomb && !bomb.disabled) return setRound(S.bet, Number(bomb.dataset.bombs));
     if (t.closest('[data-random]') && g?.status === 'active') {
       const free = [...Array(cfg.cells).keys()].filter(c => !g.revealed.includes(c));
       return reveal(free[Math.floor(Math.random() * free.length)]);
@@ -178,7 +187,7 @@ export default function mount(root, { initial, refresh, resync }) {
         after(await api('/mines/cashout', {})); haptic('notificationOccurred', 'success');
         play = () => winFx($('[data-cta]'));
       } else {
-        after(await api('/mines/bet', { bet: S.bet, rid: rid() })); haptic('impactOccurred', 'medium');
+        after(await api('/mines/bet', { bet: S.bet, mines: S.mines, rid: rid() })); haptic('impactOccurred', 'medium');
         play = deal;
       }
     });
@@ -187,6 +196,7 @@ export default function mount(root, { initial, refresh, resync }) {
   const onKey = e => { if (e.key === 'Escape' && sheet) closeSheet(); };
   addEventListener('game-help', onHelp);
   addEventListener('keydown', onKey);
+  bindBetInput(root, v => setRound(v, S.mines));
   bindFair(root, () => g);
   play = deal;
   render();
