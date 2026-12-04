@@ -898,3 +898,17 @@ body.in-game .pkboard.ps { flex: 1 0 auto; height: auto; min-height: 250px; marg
 .bonus-card small { color: var(--text2); font-size: 11.5px; }
 .bonus-card p { font-size: 11.5px; margin: 6px 0 0; }
 .promo small.terms { display: block; font-size: 10.5px; opacity: .85; margin: 4px 0 8px; line-height: 1.45; }
+
+/* Bet you can type ($1 to $100) and the Mines bomb picker (2 to 8) */
+.bet-in { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; font: 400 22px var(--display); font-variant-numeric: tabular-nums; cursor: text; }
+.bet-in input { min-width: 1.3ch; padding: 0; border: 0; border-bottom: 1px dashed rgba(99,102,241,.55); background: transparent; color: inherit; font: inherit; text-align: center; }
+.bet-in input:focus { outline: none; border-bottom-color: var(--cyan); }
+.bet-in input:disabled { border-bottom-color: transparent; }
+.bomb-pick { display: flex; align-items: center; gap: 5px; margin-bottom: 10px; }
+.bomb-pick .lbl { display: flex; align-items: center; gap: 4px; margin-inline-end: 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text2); }
+.bomb-pick .lbl .mini { width: 18px; height: 18px; }
+.bchip { flex: 1; min-width: 0; height: 34px; border-radius: 9px; border: 1px solid #25255e; background: #07071d; color: var(--text2); font-weight: 700; font-variant-numeric: tabular-nums; transition: border-color .2s, box-shadow .2s; }
+.bchip:not(:disabled):hover { border-color: #f87171; }
+.bchip[aria-checked="true"] { border-color: #ef4444; background: rgba(239,68,68,.16); color: #fff; box-shadow: 0 0 10px rgba(239,68,68,.45); }
+.bchip:disabled:not([aria-checked="true"]) { opacity: .45; }
+[dir=rtl] .bomb-pick { direction: ltr; }

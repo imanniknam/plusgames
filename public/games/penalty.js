@@ -1,4 +1,4 @@
-import { COIN, S, api, bindFair, dollars, fmt, haptic, maxBet, makeAct, rid, setBalance } from '../core.js';
+import { COIN, S, api, bindFair, betControl, bindBetInput, dollars, fmt, haptic, stepBet, makeAct, rid, setBalance } from '../core.js';
 import * as fx from '../fx.js';
 import { I } from '../icons.js';
 import { t } from '../i18n.js';
@@ -87,15 +87,15 @@ export default function mount(root, { initial, refresh, resync }) {
       <div class="bsheet-back" data-close><section class="bsheet" role="dialog" aria-modal="true" aria-labelledby="sheetT">
         <header><h3 id="sheetT">${I.help}${t('How to play')}</h3><button type="button" class="x" data-close aria-label="${t('Close')}">${I.close}</button></header>
         <ol class="rules">
-          <li>${t('Choose your bet: {bets}, and press Play.', { bets: bets.map(dollars).join(', ') })}</li>
+          <li>${t('Choose your bet: {bets}, and press Play.', { bets: `${dollars(S.config.bet.min)}–${dollars(S.config.bet.max)}` })}</li>
           <li>${t('Tap one of the {n} glowing corners to shoot. Each goal raises the multiplier.', { n: cfg.zones })}</li>
           <li>${t('The keeper dives to one corner per shot. Shoot where he goes and the bet is lost.')}</li>
           <li>${t('Where you aim does not change your chances: every shot scores 4 times in 5.')}</li>
           <li>${t('Cash out after any goal. Five goals pay the top prize automatically.')}</li>
         </ol>
-        <table class="ladder-t"><thead><tr><th>${t('Goals')}</th><th>${t('Multiplier')}</th><th>${t('Pays ({n})', { n: S.bet + COIN })}</th></tr></thead>
+        <table class="ladder-t"><thead><tr><th>${t('Goals')}</th><th>${t('Multiplier')}</th><th>${t('Pays ({n})', { n: dollars(S.bet) })}</th></tr></thead>
           <tbody>${cfg.ladder.map((m, i) => `<tr class="${g?.status === 'active' && i === g.goals ? 'next' : ''}"><td>${i + 1}</td><td>${x2(m)}</td><td>${dollars(Math.round(S.bet * m * 100) / 100)}</td></tr>`).join('')}</tbody></table>
-        <p class="note">${t('Coins are virtual and have no cash value.')}</p>
+        <p class="note">${t('Real US dollars, 21+ only. Play responsibly.')}</p>
       </section></div>`;
     if (sheet === 'fair') {
       const over = g && g.status !== 'active';
@@ -112,7 +112,7 @@ export default function mount(root, { initial, refresh, resync }) {
 
   function render() {
     const active = g?.status === 'active', k = active ? g.goals : 0;
-    const i = bets.indexOf(S.bet), betLocked = active || act.busy;
+    const betLocked = active || act.busy;
     const cta = active && k ? [`${I.cash}${t('Cash out')} <small>${dollars(g.cashout)}</small>`, 'cash', act.busy]
       : active ? [t('Tap a corner'), 'wait', true]
       : S.user.balance < S.bet ? [t('Not enough balance'), '', true]
@@ -140,10 +140,7 @@ export default function mount(root, { initial, refresh, resync }) {
       </div>
       <div class="console">
         <div class="ctl-row">
-          <div class="ctl-box bet"><span class="lbl">${I.stack}<span>${t('Bet')}</span></span>
-            <button type="button" class="step-btn" data-step="-1" aria-label="${t('Lower bet')}" ${betLocked || i <= 0 ? 'disabled' : ''}>${I.minus}</button>
-            <output aria-live="polite" aria-label="${t('Bet amount')}">${dollars(S.bet)}</output>
-            <button type="button" class="step-btn" data-step="1" aria-label="${t('Raise bet')}" ${betLocked || i >= bets.length - 1 || bets[i + 1] > maxBet() ? 'disabled' : ''}>${I.plus}</button></div>
+          <div class="ctl-box bet">${betControl(betLocked)}</div>
           <div class="ctl-box mines" aria-label="${t('Goal chance 80 percent per shot')}"><b>80%</b><small>${t('per shot')}</small></div>
         </div>
         <div aria-live="polite">${panel(active)}</div>
@@ -269,7 +266,7 @@ export default function mount(root, { initial, refresh, resync }) {
     const z = t.closest('[data-zone]');
     if (z && !z.disabled) return shoot(Number(z.dataset.zone));
     const step = t.closest('[data-step]');
-    if (step && !step.disabled) { S.bet = bets[Math.max(0, Math.min(bets.length - 1, bets.indexOf(S.bet) + Number(step.dataset.step)))]; haptic('selectionChanged'); return render(); }
+    if (step && !step.disabled) { S.bet = stepBet(Number(step.dataset.step)); haptic('selectionChanged'); return render(); }
     if (t.closest('[data-random]') && g?.status === 'active') return shoot(Math.floor(Math.random() * cfg.zones));
     if (t.closest('[data-fair]')) return openSheet('fair');
     if (t.closest('[data-cta]')) act.run(async () => {
@@ -288,6 +285,7 @@ export default function mount(root, { initial, refresh, resync }) {
   addEventListener('game-help', onHelp);
   addEventListener('keydown', onKey);
   addEventListener('resize', onResize);
+  bindBetInput(root, v => { S.bet = v; haptic('selectionChanged'); render(); });
   bindFair(root, () => g);
   render();
   return { destroy() { removeEventListener('game-help', onHelp); removeEventListener('keydown', onKey); removeEventListener('resize', onResize); } };

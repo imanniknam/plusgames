@@ -18,6 +18,37 @@ export const fmt = n => n.toLocaleString('en-US', { minimumFractionDigits: n % 1
 export const dollars = n => `$${fmt(n)}`; // a money amount: $1, $0.50, $1,250.75
 // the highest bet allowed right now: capped while a bonus is active (the server checks it too)
 export const maxBet = () => S.user?.bonusInfo?.maxBet ?? Infinity;
+
+// The bet: any whole dollar amount from S.config.bet.min to .max (lower while a bonus is active).
+// The +/- buttons jump between the quick steps in S.config.bets; the player can also type any amount.
+export const betMax = () => Math.min(S.config.bet.max, maxBet());
+export const clampBet = v => Math.max(S.config.bet.min, Math.min(betMax(), Math.round(v)));
+export function stepBet(dir) {
+  const p = S.config.bets;
+  const next = dir > 0 ? p.find(b => b > S.bet) : [...p].reverse().find(b => b < S.bet);
+  return clampBet(next ?? S.bet);
+}
+export function betControl(locked) {
+  return `<span class="lbl">${I.stack}<span>${t('Bet')}</span></span>
+    <button type="button" class="step-btn" data-step="-1" aria-label="${t('Lower bet')}" ${locked || S.bet <= S.config.bet.min ? 'disabled' : ''}>${I.minus}</button>
+    <label class="bet-in" dir="ltr"><span aria-hidden="true">$</span><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" data-bet-in value="${S.bet}" style="width:${String(S.bet).length + 0.3}ch"
+      aria-label="${t('Bet amount')}" title="${t('Type a bet from {a} to {b}', { a: dollars(S.config.bet.min), b: dollars(betMax()) })}" ${locked ? 'disabled' : ''}></label>
+    <button type="button" class="step-btn" data-step="1" aria-label="${t('Raise bet')}" ${locked || S.bet >= betMax() ? 'disabled' : ''}>${I.plus}</button>`;
+}
+// A typed bet counts when the player leaves the box or presses Enter; it is rounded to whole dollars and kept in range.
+export function bindBetInput(root, onSet) {
+  root.addEventListener('focusin', e => { if (e.target.matches('[data-bet-in]')) e.target.select(); });
+  root.addEventListener('input', e => { if (e.target.matches('[data-bet-in]')) e.target.style.width = `${Math.max(1, e.target.value.length) + 0.3}ch`; });
+  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-bet-in]')) e.target.blur(); });
+  root.addEventListener('change', e => {
+    if (!e.target.matches('[data-bet-in]')) return;
+    const v = parseInt(e.target.value.replace(/\D/g, ''), 10);
+    const next = Number.isFinite(v) ? clampBet(v) : S.bet;
+    e.target.value = next;
+    if (Number.isFinite(v) && v !== next) toast(t('Bets are from {a} to {b}', { a: dollars(S.config.bet.min), b: dollars(betMax()) }));
+    onSet(next);
+  });
+}
 export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const serverNow = () => Date.now() + S.serverOffset;
 export const syncClock = t => { if (t) S.serverOffset = t - Date.now(); };
@@ -90,8 +121,8 @@ export async function sha256(s) {
 const VERIFY = {
   async mines(g) {
     const ranked = await Promise.all([...Array(9).keys()].map(async c => [c, await sha256(`${g.seed}:${c}`)]));
-    const m = ranked.sort((a, b) => (a[1] < b[1] ? -1 : 1)).slice(0, 2).map(([c]) => c).sort((a, b) => a - b);
-    return [m.join() === [...g.mines].sort((a, b) => a - b).join(), `bombs on tiles ${m.map(x => x + 1).join(' & ')}`];
+    const m = ranked.sort((a, b) => (a[1] < b[1] ? -1 : 1)).slice(0, g.mines.length).map(([c]) => c).sort((a, b) => a - b);
+    return [m.join() === [...g.mines].sort((a, b) => a - b).join(), `bombs on tiles ${m.map(x => x + 1).join(', ')}`];
   },
   async poop(g) {
     const ans = await Promise.all(g.answers.map(async (_, i) => parseInt((await sha256(`${g.seed}:${i}`))[0], 16) & 1));

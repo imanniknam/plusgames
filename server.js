@@ -1,7 +1,7 @@
 import express from 'express';
 import { getDb } from './lib/db.js';
 import { verifyInitData } from './lib/telegram.js';
-import { BETS, BONUS, CENTS, CONTRIB, HttpError, activeBonus, afterSettle, getActive, grantBonus, settle, tickers } from './lib/core.js';
+import { BET, BETS, BONUS, CENTS, CONTRIB, HttpError, activeBonus, afterSettle, getActive, grantBonus, settle, tickers } from './lib/core.js';
 import * as mines from './lib/games/mines.js';
 import * as crash from './lib/games/crash.js';
 import * as roulette from './lib/games/roulette.js';
@@ -143,7 +143,7 @@ api.get('/state', async (req, res) => {
       game: view(g) ?? null,
       serverNow: Date.now(),
       config: {
-        bets: BETS, bot: BOT_USERNAME ?? null, crypto: enabledNetworks(), deposit: DEPOSIT,
+        bets: BETS, bet: BET, bot: BOT_USERNAME ?? null, crypto: enabledNetworks(), deposit: DEPOSIT,
         firstBonus: { pct: BONUS.pct, max: BONUS.max / CENTS, minDeposit: BONUS.minDeposit / CENTS, wagerX: BONUS.wagerX, maxBet: BONUS.maxBet / CENTS,
           convertX: BONUS.convertX, days: BONUS.days, contrib: CONTRIB },
         referral: { reward: REF.reward / CENTS, minDeposit: REF.minDeposit / CENTS, windowDays: REF.windowDays },

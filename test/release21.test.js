@@ -207,7 +207,7 @@ test('hilo: payout capped at $10,000 and auto cashed', async () => {
 test('bad payloads on the new games are clean 4xx and never charged', async () => {
   const c = client();
   for (const [path, body] of [
-    ['/penalty/bet', { bet: 3 }], ['/penalty/shoot', { zone: 0 }], ['/penalty/cashout', {}], ['/hilo/bet', { bet: '10' }],
+    ['/penalty/bet', { bet: 2.5 }], ['/penalty/bet', { bet: 101 }], ['/penalty/shoot', { zone: 0 }], ['/penalty/cashout', {}], ['/hilo/bet', { bet: '10' }],
     ['/hilo/play', { pick: 'hi' }], ['/hilo/play', { pick: 'up' }], ['/hilo/play', { pick: '__proto__' }], ['/hilo/cashout', {}],
   ]) {
     const r = await c('POST', path, body);

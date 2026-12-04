@@ -58,10 +58,76 @@ test('a new player starts at $0 with no free money and no coin features', async 
   assert.equal((await db.query('SELECT COUNT(*)::int AS n FROM ledger WHERE user_id=$1', [c.uid])).rows[0].n, 0);
 });
 
-test('bets are dollar amounts from the list only', async () => {
+test('a bet is any whole dollar amount from $1 to $100', async () => {
+  const c = client(); await deposit(c, 5); await deposit(c, 250); // the first deposit was under $10: no bonus, so no $5 cap
+  assert.equal((await state(c)).bonusInfo, null);
+  for (const bet of [0, 0.5, 2.5, 101, 1000, -1, '1', 1.005, null, undefined]) {
+    const r = await c('POST', '/mines/bet', { bet });
+    assert.equal(r.status, 400, String(bet));
+    assert.match(r.error, /whole amount from \$1 to \$100/);
+  }
+  for (const bet of [1, 37, 100]) {
+    const r = await minesLose(c, bet);
+    assert.equal(r.game.bet, bet);
+  }
+  assert.equal((await state(c)).cash, 255 - 1 - 37 - 100);
+  const { body } = await fetch(origin + '/api/state', { headers: { 'x-dev-user': String(c.uid) } }).then(async r => ({ body: await r.json() }));
+  assert.deepEqual(body.config.bet, { min: 1, max: 100 });
+  assert.deepEqual(body.config.bets, [1, 2, 5, 10, 25, 50, 100]);
+});
+
+test('with an active bonus a bet is $1 to $5', async () => {
   const c = client(); await deposit(c, 50);
-  for (const bet of [10, 0.25, 3, -1, '1', 1.005, null]) assert.equal((await c('POST', '/mines/bet', { bet })).status, 400, String(bet));
-  assert.equal((await c('POST', '/mines/bet', { bet: 0.5 })).status, 200);
+  assert.match((await c('POST', '/mines/bet', { bet: 6 })).error, /Max bet is \$5/);
+  assert.equal((await c('POST', '/mines/bet', { bet: 5 })).status, 200);
+});
+
+test('mines: the player picks 2 to 8 bombs; the ladder follows the count', async () => {
+  const mines = await import('../lib/games/mines.js');
+  const c = client(); await deposit(c, 5); await deposit(c, 200);
+  for (const m of [1, 9, 2.5, '3', 0]) assert.match((await c('POST', '/mines/bet', { bet: 1, mines: m })).error ?? '', /Bombs must be from 2 to 8/, String(m));
+  // no count: the old default of 2
+  let r = await c('POST', '/mines/bet', { bet: 1 });
+  assert.equal(r.game.count, 2);
+  let { rows: [row] } = await db.query('SELECT seed, mines FROM games WHERE id=$1', [r.game.id]);
+  assert.equal(row.mines.length, 2);
+  // before the first tile the count can change: same round, bombs re-drawn from the same committed seed
+  r = await c('POST', '/mines/bet', { bet: 1, mines: 6 });
+  ({ rows: [row] } = await db.query('SELECT seed, mines FROM games WHERE id=$1', [r.game.id]));
+  assert.deepEqual([r.game.count, r.game.next], [6, mines.ladderOf(6)[0] / 100]);
+  assert.deepEqual(row.mines, mines.minesFromSeed(row.seed, 6));
+  assert.equal(r.game.mines, undefined); // never shown while live
+  assert.equal((await state(c)).cash, 205 - 1); // charged once
+  // 6 bombs: 3 safe tiles; clearing them pays the top of the 6-bomb ladder and ends the round
+  for (let i = 0; i < 3; i++) r = await c('POST', '/mines/reveal', { cell: await safeTile(r.game.id) });
+  assert.equal(r.game.status, 'cashed');
+  assert.equal(r.game.multiplier, mines.ladderOf(6)[2] / 100);
+  assert.equal(r.game.payout, mines.ladderOf(6)[2] / 100);
+  assert.deepEqual(r.game.mines, mines.minesFromSeed(r.game.seed, 6));
+  // 8 bombs: one safe tile, 8.28x
+  r = await c('POST', '/mines/bet', { bet: 10, mines: 8 });
+  r = await c('POST', '/mines/reveal', { cell: await safeTile(r.game.id) });
+  assert.deepEqual([r.game.status, r.game.multiplier, r.game.payout], ['cashed', 8.28, 82.8]);
+  // after the first tile the count is locked: a new count is just a new round attempt, refused while one is live
+  r = await c('POST', '/mines/bet', { bet: 1, mines: 3 });
+  await c('POST', '/mines/reveal', { cell: await safeTile(r.game.id) });
+  r = await c('POST', '/mines/bet', { bet: 1, mines: 5 });
+  assert.equal(r.status, 409);
+  const cfg = (await c('GET', '/state')).config.games.mines;
+  assert.deepEqual([cfg.minMines, cfg.maxMines, Object.keys(cfg.ladders).length], [2, 8, 7]);
+});
+
+test('mines ladders: more bombs pay more, the first pick always returns 92%', async () => {
+  const mines = await import('../lib/games/mines.js');
+  assert.deepEqual(mines.ladderOf(2), mines.LADDER);
+  for (let m = 2; m <= 8; m++) {
+    const lad = mines.ladderOf(m);
+    assert.equal(lad.length, 9 - m);
+    const ev = ((9 - m) / 9) * lad[0] / 100;
+    assert.ok(ev <= 0.92 && ev > 0.91, `${m} bombs: first pick returns ${ev}`);
+    if (m > 2) assert.ok(lad[0] > mines.ladderOf(m - 1)[0]);
+  }
+  assert.equal(Math.max(...[2, 3, 4, 5, 6, 7, 8].map(m => mines.ladderOf(m).at(-1))), 9026); // 90.26x is the biggest top prize
 });
 
 test('first deposit: 100% bonus as locked money, capped at $50; later deposits get none', async () => {
