@@ -10,6 +10,7 @@ import * as penalty from './lib/games/penalty.js';
 import * as hilo from './lib/games/hilo.js';
 import { checkPreCheckout, refundPayment, tgApi } from './lib/shop.js';
 import { DEPOSIT, createOrder, enabledNetworks, getOrder, onCallback } from './lib/crypto.js';
+import { adminAct, adminList, cancelWithdrawal, overview, payoutNetworks, requestWithdrawal } from './lib/payouts.js';
 
 const ALL = { mines, penalty, hilo, crash, roulette, poop };
 // Release 2-1 offers Mines, Penalty and Higher or Lower. The rest stay in the code, switched off: ENABLED_GAMES lists what is on.
@@ -32,6 +33,8 @@ const DEV_AUTH = process.env.ALLOW_DEV_AUTH === '1' && !process.env.VERCEL; // n
 const REF = { reward: 5 * CENTS, minDeposit: 20 * CENTS, windowDays: 30, monthlyCap: 20 };
 
 const view = g => g && ALL[g.game].view(g);
+// Telegram ids of the people who approve withdrawals (ADMIN_IDS="123,456"). Read on each call so a change needs no code.
+const adminIds = () => (process.env.ADMIN_IDS || '').split(',').map(Number).filter(n => Number.isSafeInteger(n) && n !== 0);
 
 const app = express();
 app.disable('x-powered-by');
@@ -133,7 +136,7 @@ api.get('/state', async (req, res) => {
        FROM users u WHERE id=$1`, [req.uid]);
     return {
       user: {
-        id: u.id, name: u.first_name, lang: u.lang ?? null, invited: Number(u.invited), deposited: u.deposited,
+        id: u.id, name: u.first_name, lang: u.lang ?? null, invited: Number(u.invited), deposited: u.deposited, admin: adminIds().includes(req.uid),
         balance: (Number(u.balance) + Number(u.bonus)) / CENTS, cash: Number(u.balance) / CENTS, bonus: Number(u.bonus) / CENTS,
         bonusInfo: b ? {
           amount: b.amount / CENTS, wagered: Math.min(Number(b.wagered), Number(b.wager_required)) / CENTS, required: b.wager_required / CENTS,
@@ -143,7 +146,7 @@ api.get('/state', async (req, res) => {
       game: view(g) ?? null,
       serverNow: Date.now(),
       config: {
-        bets: BETS, bet: BET, bot: BOT_USERNAME ?? null, crypto: enabledNetworks(), deposit: DEPOSIT,
+        bets: BETS, bet: BET, bot: BOT_USERNAME ?? null, crypto: enabledNetworks(), deposit: DEPOSIT, withdraw: payoutNetworks().length > 0,
         firstBonus: { pct: BONUS.pct, max: BONUS.max / CENTS, minDeposit: BONUS.minDeposit / CENTS, wagerX: BONUS.wagerX, maxBet: BONUS.maxBet / CENTS,
           convertX: BONUS.convertX, days: BONUS.days, contrib: CONTRIB },
         referral: { reward: REF.reward / CENTS, minDeposit: REF.minDeposit / CENTS, windowDays: REF.windowDays },
@@ -173,6 +176,31 @@ api.post('/crypto/order', async (req, res) => {
 api.get('/crypto/order/:id', async (req, res) => {
   if (!/^\d{1,15}$/.test(req.params.id)) throw new HttpError(400, 'Bad payment id');
   res.json(await getOrder(req.db, req.uid, Number(req.params.id)));
+});
+
+// Withdrawals: the player asks (cash is taken at once), an admin approves, then the gateway pays (lib/payouts.js).
+const idOf = req => {
+  if (!/^\d{1,15}$/.test(req.params.id)) throw new HttpError(400, 'Bad withdrawal id');
+  return Number(req.params.id);
+};
+api.get('/withdraw', async (req, res) => res.json(await overview(req.db, req.uid)));
+api.post('/withdraw', async (req, res) => {
+  const w = await requestWithdrawal(req.db, req.uid, req.body ?? {});
+  if (!w.repeat) await Promise.all(adminIds().map(id => notify(id, T => T.wdNew(`$${w.amount}`, w.label))));
+  res.json(w);
+});
+api.post('/withdraw/:id/cancel', async (req, res) => res.json(await cancelWithdrawal(req.db, req.uid, idOf(req))));
+
+// For anyone else these routes do not exist
+const adminOnly = req => { if (!adminIds().includes(req.uid)) throw new HttpError(404, 'Not found'); };
+api.get('/admin/withdrawals', async (req, res) => { adminOnly(req); res.json({ items: await adminList(req.db) }); });
+api.post('/admin/withdrawals/:id', async (req, res) => {
+  adminOnly(req);
+  const w = await adminAct(req.db, req.uid, idOf(req), req.body?.action);
+  const net = `$${((Number(w.amount_cents) - Number(w.fee_cents)) / CENTS).toFixed(2)}`;
+  if (w.status === 'sent') await notify(Number(w.user_id), T => T.wdSent(net));
+  if (w.status === 'rejected') await notify(Number(w.user_id), T => T.wdRejected(`$${(Number(w.amount_cents) / CENTS).toFixed(2)}`));
+  res.json({ status: w.status, message: w.gateway_message });
 });
 
 // Invites tab: who joined through my link and where each reward stands
@@ -285,6 +313,9 @@ const BOT_TEXT = {
       + `with bets of at most ${b.maxBet} while the bonus is active. A bonus turns into at most ${b.convertX} times its amount in cash. Withdrawing before that cancels what is left of the bonus. Play responsibly.`,
     support: c => `Problem with a deposit? Contact ${c} with the amount, the network and your transaction id.`,
     noSupport: 'Payment support is not available yet. Please keep the transaction id of your deposit.',
+    wdNew: (amount, net) => `New withdrawal request: ${amount} (${net}). Open the app → Profile → Withdrawal requests.`,
+    wdSent: amount => `✅ Your withdrawal of ${amount} was sent to your wallet. It can take a few minutes to arrive.`,
+    wdRejected: amount => `Your withdrawal was not approved. ${amount} is back in your cash balance.`,
   },
   fa: {
     saved: 'زبان بات فارسی شد ✅ هر وقت خواستی با /language عوضش کن.',
@@ -294,6 +325,9 @@ const BOT_TEXT = {
       + `و تا وقتی بونوس فعال است هر شرط حداکثر ${b.maxBet} است. هر بونوس حداکثر به ${b.convertX} برابر مبلغش پول نقد تبدیل می‌شود. اگر قبل از آن برداشت کنی، باقی‌مانده بونوس لغو می‌شود. مسئولانه بازی کن.`,
     support: c => `مشکلی در واریز داری؟ مبلغ، شبکه و شناسه تراکنشت را برای ${c} بفرست.`,
     noSupport: 'پشتیبانی پرداخت هنوز راه نیفتاده. لطفاً شناسه تراکنش واریزت را نگه دار.',
+    wdNew: (amount, net) => `درخواست برداشت جدید: ${amount} (${net}). اپ را باز کن ← پروفایل ← درخواست‌های برداشت.`,
+    wdSent: amount => `✅ برداشت ${amount} به کیف پولت فرستاده شد. رسیدنش ممکن است چند دقیقه طول بکشد.`,
+    wdRejected: amount => `برداشتت تأیید نشد. ${amount} به موجودی نقدت برگشت.`,
   },
 };
 const money = c => `$${(c / CENTS).toLocaleString('en-US')}`;
@@ -302,7 +336,12 @@ const langOf = async uid => {
   const { rows: [u] } = await (await getDb()).query('SELECT lang FROM users WHERE id=$1', [uid]);
   return u?.lang ?? null;
 };
-const askLang = chat_id => tgSend({ chat_id, text: ASK_LANG, reply_markup: { keyboard: [[{ text: 'فارسی' }, { text: 'English' }]], resize_keyboard: true, one_time_keyboard: true } });
+// A bot message in the person's language. A failed notification never fails the money action behind it.
+async function notify(uid, text) {
+  if (!BOT_TOKEN) return;
+  try { await tgSend({ chat_id: uid, text: text(BOT_TEXT[await langOf(uid) ?? 'en']) }); } catch (e) { console.error('notify', e.message); }
+}
+const askLang = chat_id =>tgSend({ chat_id, text: ASK_LANG, reply_markup: { keyboard: [[{ text: 'فارسی' }, { text: 'English' }]], resize_keyboard: true, one_time_keyboard: true } });
 // The /start welcome: who we are, the games, the gifts, fairness, then the game buttons.
 // Numbers come from the real settings, so the text never promises more than the app gives.
 const htmlEsc = v => String(v).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);

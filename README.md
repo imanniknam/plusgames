@@ -95,6 +95,14 @@ Flow: `POST /api/crypto/order` calls `service/start` (price in USD, 50 Stars = 1
 
 ## Process
 
+**Withdrawals** (`lib/payouts.js`). A player's request takes the cash at once; an admin approves it in the app (Profile → Withdrawal requests), which sends one `POST /wsm/withdraw` to the gateway. The gateway has no request id and no status lookup, so nothing is ever re-sent automatically: an unclear answer stays frozen until an admin checks the gateway panel.
+
+| Env var | Meaning |
+|---|---|
+| `PAYOUT_TRC20` / `PAYOUT_BEP20` / `PAYOUT_TRX` | payout token per network; a network can be withdrawn to only when it is set |
+| `ADMIN_IDS` | Telegram user ids (comma separated) who approve withdrawals |
+| `PAYOUT_URL` | payout endpoint (default `https://crypt.apinewpay.com/wsm/withdraw`) |
+
 Built following the [Ponytail](https://github.com/DietrichGebert/ponytail) rules: write the least code that fully solves the task, but never cut validation, security or tests. Hence no framework, DB constraints instead of app-level locks, and one shared money path for all four games.
 
 ## Product decisions

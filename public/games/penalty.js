@@ -115,7 +115,7 @@ export default function mount(root, { initial, refresh, resync }) {
     const betLocked = active || act.busy;
     const cta = active && k ? [`${I.cash}${t('Cash out')} <small>${dollars(g.cashout)}</small>`, 'cash', act.busy]
       : active ? [t('Tap a corner'), 'wait', true]
-      : S.user.balance < S.bet ? [t('Not enough balance'), '', true]
+      : S.user.balance < S.bet ? [`${I.cash}${t('Deposit')} <small>${t('Not enough balance')}</small>`, 'topup', false] // opens the Deposit screen
       : [`${I.play}${t(g ? 'Play again' : 'Play')}`, '', act.busy];
     // after the round: where each shot went (green = goal, red = saved)
     const marks = g && !active ? g.shots.map((z, s) => `<i class="ps-mark ${g.keepers[s] === z ? 'saved' : 'goal'}" style="left:${Z[z][0]}%;top:${Z[z][1]}%"></i>`).join('') : '';
@@ -146,7 +146,7 @@ export default function mount(root, { initial, refresh, resync }) {
         <div aria-live="polite">${panel(active)}</div>
         <div class="act-row">
           <button type="button" class="icon-btn" data-random aria-label="${t('Shoot a random corner')}" ${!active || act.busy ? 'disabled' : ''}>${I.dice}</button>
-          <button type="button" class="play ${cta[1]} ${act.busy ? 'busy' : ''}" data-cta ${cta[2] ? 'disabled' : ''}>${cta[0]}</button>
+          <button type="button" class="play ${cta[1]} ${act.busy ? 'busy' : ''}" ${cta[1] === 'topup' ? 'data-topup' : 'data-cta'} ${cta[2] ? 'disabled' : ''}>${cta[0]}</button>
           <button type="button" class="icon-btn" data-fair aria-label="${t('Provably fair')}">${I.shield}</button>
         </div>
       </div>
