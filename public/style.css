@@ -912,3 +912,16 @@ body.in-game .pkboard.ps { flex: 1 0 auto; height: auto; min-height: 250px; marg
 .bchip[aria-checked="true"] { border-color: #ef4444; background: rgba(239,68,68,.16); color: #fff; box-shadow: 0 0 10px rgba(239,68,68,.45); }
 .bchip:disabled:not([aria-checked="true"]) { opacity: .45; }
 [dir=rtl] .bomb-pick { direction: ltr; }
+
+/* withdraw form */
+.wd-form { display: grid; gap: 12px; padding: 14px; margin-bottom: 12px; }
+.wd-form label { display: grid; gap: 6px; color: var(--text2); font-size: 12.5px; }
+.wd-in { width: 100%; min-width: 0; padding: 11px 12px; border-radius: 12px; border: 1px solid #3b3b82; background: rgba(6,6,22,.7); color: var(--text); font-size: 14px; }
+.wd-in:focus { outline: none; border-color: var(--cyan); }
+.wd-amount { display: flex; gap: 8px; }
+.wd-line { display: flex; justify-content: space-between; gap: 12px; width: 100%; color: var(--text2); font-size: 13px; }
+.wd-line b { color: var(--text); font-variant-numeric: tabular-nums; }
+.pay-box .addr { overflow-wrap: anywhere; }
+/* a game's "Not enough balance" button: Deposit on top, the reason under it */
+.play.topup { flex-wrap: wrap; align-content: center; row-gap: 2px; column-gap: 8px; line-height: 1.1; }
+.play.topup small { flex-basis: 100%; text-align: center; font-size: 11px; text-transform: none; white-space: nowrap; }

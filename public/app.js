@@ -3,6 +3,7 @@ import mines from './games/mines.js';
 import * as fx from './fx.js';
 import { GEM, I } from './icons.js';
 import { LANG, LANGS, guessLang, ltr, setLang, t } from './i18n.js';
+import { renderAdmin, renderWithdraw, resetWithdraw, withdrawBack } from './withdraw.js';
 
 // names and texts are English keys; t() shows them in the player's language
 const ALL_GAMES = {
@@ -24,7 +25,8 @@ const ALL_GAMES = {
 const GAMES = {};
 const isGame = k => typeof k === 'string' && Object.hasOwn(GAMES, k);
 const RLABEL = { red: '🔴 Red', black: '⚫ Black', odd: 'Odd', even: 'Even' };
-const KIND = { deposit: [I.cash, 'Deposit'], bonus_grant: [I.gift, 'Bonus received'], bonus_convert: [I.spark, 'Bonus turned into cash'], bonus_forfeit: [I.gift, 'Bonus ended'] };
+const KIND = { deposit: [I.cash, 'Deposit'], bonus_grant: [I.gift, 'Bonus received'], bonus_convert: [I.spark, 'Bonus turned into cash'], bonus_forfeit: [I.gift, 'Bonus ended'],
+  withdraw: [I.cash, 'Withdrawal'], withdraw_return: [I.cash, 'Withdrawal returned'] };
 
 let screen = null, mounted = null, activeGame = null, histFilter = '', openSheet = '', fairOpen = false;
 let depAmount = null, depMethod = null, cryptoOrder = null; // deposit: the amount picked, the crypto network opened, and the order whose wallet is on screen
@@ -51,12 +53,12 @@ const nativeBack = !!tg?.initData || (!!tg?.BackButton && tg.isVersionAtLeast?.(
 function go(to) {
   mounted?.destroy(); mounted = null;
   screen = to;
-  const root = $('#screen'), inGame = isGame(to), sub = inGame || to === 'top' || to === 'invites' || to === 'deposit';
+  const root = $('#screen'), inGame = isGame(to), sub = inGame || to === 'top' || to === 'invites' || to === 'deposit' || to === 'withdraw' || to === 'admin';
   root.innerHTML = '';
   // inside Telegram the header already has a native back arrow; a second one only crowds the screen
   $('#back').hidden = !sub || nativeBack;
   if (tg?.BackButton) sub ? tg.BackButton.show() : tg.BackButton.hide();
-  document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (inGame ? 'home' : to === 'top' || to === 'invites' ? 'profile' : to === 'deposit' ? 'wallet' : to)));
+  document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (inGame ? 'home' : to === 'top' || to === 'invites' || to === 'admin' ? 'profile' : to === 'deposit' || to === 'withdraw' ? 'wallet' : to)));
   document.body.classList.toggle('in-game', inGame); // game screens fit the viewport exactly: no page scroll
   scrollTo(0, 0);
   if (!inGame) {
@@ -90,8 +92,9 @@ const back = () => {
     if (depMethod || cryptoOrder) depMethod = cryptoOrder = null; else depAmount = null;
     return RENDER.deposit();
   }
+  if (screen === 'withdraw' && withdrawBack()) return;
   depAmount = depMethod = cryptoOrder = null;
-  nav(screen === 'top' || screen === 'invites' ? 'profile' : screen === 'deposit' ? 'wallet' : 'home');
+  nav(screen === 'top' || screen === 'invites' || screen === 'admin' ? 'profile' : screen === 'deposit' || screen === 'withdraw' ? 'wallet' : 'home');
 };
 $('#back').onclick = back;
 tg?.BackButton?.onClick(back);
@@ -259,7 +262,7 @@ const RENDER = {
         <div class="big">${COIN}<span>${fmt(S.user.balance)}</span></div>
         <div class="split"><span><small>${t('Cash')}</small><b>${usd(S.user.cash)}</b></span><span><small>${t('Bonus')}</small><b>${usd(S.user.bonus)}</b></span></div>
         <button type="button" class="play buy" data-act="deposit">${I.cash}${t('Deposit')}</button>
-        <button type="button" class="btn2 wide" disabled>${t('Withdraw · coming soon')}</button></div>
+        <button type="button" class="btn2 wide" data-act="withdraw">${t('Withdraw')}</button></div>
       ${firstBonusPromo()}${bonusCard()}
       <div class="sec-title">${t('Transactions')}</div>
       <ul class="list" data-list><li class="empty">${t('Loading…')}</li></ul>`;
@@ -304,6 +307,7 @@ const RENDER = {
       <div class="menu">
         <button type="button" class="panel" data-act="top"><span>${I.trophy}</span>${t('Leaderboard')}<span>${I.chevron}</span></button>
         <button type="button" class="panel" data-act="invites"><span>${I.users}</span>${t('Invite friends · {n} joined', { n: fmt(S.user.invited) })}<span>${I.chevron}</span></button>
+        ${S.user.admin ? `<button type="button" class="panel" data-act="admin"><span>${I.cash}</span>${t('Withdrawal requests')}<span>${I.chevron}</span></button>` : ''}
         ${item('lang', I.globe, `${t('Language')} · ${LANGS[LANG]}`)}
         ${item('fair', I.shield, t('Provably fair'))}
         ${item('help', I.help, t('How to play'))}
@@ -339,6 +343,9 @@ const RENDER = {
         <div class="end">${label(f)}</div></li>`).join('') || `<li class="empty">${t('No friends yet: share your link!')}</li>`;
     } catch (e) { listError(e); }
   },
+
+  withdraw: renderWithdraw,
+  admin: renderAdmin,
 
   // Deposits in dollars, paid with crypto: amount -> network -> wallet to pay into
   deposit() {
@@ -406,6 +413,8 @@ const RENDER = {
 
 $('#screen').addEventListener('click', e => {
   if (e.target.closest('[data-help]')) return dispatchEvent(new CustomEvent('game-help')); // the game opens its own sheet
+  // a game's "Not enough balance" button goes straight to the Deposit screen
+  if (e.target.closest('[data-topup]')) { haptic('impactOccurred', 'light'); depAmount = depMethod = cryptoOrder = null; return go('deposit'); }
   if (isGame(screen)) return; // game modules handle their own clicks
   const card = e.target.closest('[data-go]'), act = e.target.closest('[data-act]'), f = e.target.closest('[data-filter]'), sh = e.target.closest('[data-sheet]');
   const lang = e.target.closest('[data-lang]');
@@ -420,6 +429,8 @@ $('#screen').addEventListener('click', e => {
   if (!act || act.disabled) return;
   if (act.dataset.act === 'invite') return invite();
   if (act.dataset.act === 'invites') return go('invites');
+  if (act.dataset.act === 'withdraw') { haptic('impactOccurred', 'light'); resetWithdraw(); return go('withdraw'); }
+  if (act.dataset.act === 'admin') { resetWithdraw(); return go('admin'); }
   if (act.dataset.act === 'deposit') { haptic('impactOccurred', 'light'); depAmount = depMethod = cryptoOrder = null; return go('deposit'); }
   if (act.dataset.act === 'pay-crypto') { haptic('impactOccurred', 'light'); depMethod = act.dataset.net; RENDER.deposit(); return payCrypto(depMethod); }
   if (act.dataset.act === 'copy') return copyText(act.dataset.copy);
