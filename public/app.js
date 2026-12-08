@@ -26,7 +26,8 @@ const GAMES = {};
 const isGame = k => typeof k === 'string' && Object.hasOwn(GAMES, k);
 const RLABEL = { red: '🔴 Red', black: '⚫ Black', odd: 'Odd', even: 'Even' };
 const KIND = { deposit: [I.cash, 'Deposit'], bonus_grant: [I.gift, 'Bonus received'], bonus_convert: [I.spark, 'Bonus turned into cash'], bonus_forfeit: [I.gift, 'Bonus ended'],
-  withdraw: [I.cash, 'Withdrawal'], withdraw_return: [I.cash, 'Withdrawal returned'] };
+  withdraw: [I.cash, 'Withdrawal'], withdraw_return: [I.cash, 'Withdrawal returned'],
+  admin_grant: [I.gift, 'Added by Plus Games'], admin_deduct: [I.cash, 'Adjusted by Plus Games'] };
 
 let screen = null, mounted = null, activeGame = null, histFilter = '', openSheet = '', fairOpen = false;
 let depAmount = null, depMethod = null, cryptoOrder = null; // deposit: the amount picked, the crypto network opened, and the order whose wallet is on screen
@@ -61,6 +62,9 @@ function go(to) {
   document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === (inGame ? 'home' : to === 'top' || to === 'invites' || to === 'admin' ? 'profile' : to === 'deposit' || to === 'withdraw' ? 'wallet' : to)));
   document.body.classList.toggle('in-game', inGame); // game screens fit the viewport exactly: no page scroll
   scrollTo(0, 0);
+  // screen views for the admin dashboard; never blocks or fails the screen
+  const seen = inGame ? { type: 'game_opened', game: to } : { wallet: { type: 'wallet_viewed' }, deposit: { type: 'deposit_opened' }, withdraw: { type: 'withdraw_opened' } }[to];
+  if (seen) api('/track', seen).catch(() => {});
   if (!inGame) {
     RENDER[to]();
     fx.enter([...root.children].filter(el => !el.matches('.cards')));

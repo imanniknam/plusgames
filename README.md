@@ -93,6 +93,70 @@ Deploy: `vercel deploy --prod` with env `DATABASE_URL`, `BOT_TOKEN`, `WEBHOOK_SE
 
 Flow: `POST /api/crypto/order` calls `service/start` (price in USD, 50 Stars = 1 USD) and `ws/getconfig` (the scrambled body), and returns the wallet and QR. The app polls `GET /api/crypto/order/:id`, which makes the **server** call `service/verify`; only a verified payment credits the coins (once, under a row lock). The gateway's callback (`/crypto/callback`) only says which order to re-check. Tokens live in `.env` / Vercel env, never in the repo.
 
+## Admin dashboard (`/admin/`)
+
+A separate web dashboard for the team, at `https://<your-domain>/admin/`. Plain JS (no build step), served by Vercel like the game; its API lives at `/admin-api` in `server.js` (`lib/admin/*`).
+
+**Signing in.** An admin opens the bot and sends `/admin`. The bot replies only to admins, with a one-time link that is good for 10 minutes. The link token travels after `#`, so it never reaches server logs. It is exchanged for a 12-hour session cookie (HttpOnly, SameSite=Strict, Secure on https). Every change also needs the session's CSRF token and a same-site `Origin`. Login and API calls are rate limited.
+
+**Roles.** These are checked on the server for every request:
+
+| Role | Default access |
+|---|---|
+| owner | everything, including adding and removing admins |
+| admin | analytics, users (view, export, message, restrict), bonus grants, bulk rewards, campaigns, ledger, audit, settings (view) |
+| analyst | analytics, users (view), campaigns (view), ledger |
+
+Owners can change what admins and analysts may do in Settings. Only owners can manage admins, and cash (real-money) changes are off for admins until an owner enables them. The Telegram ids in `ADMIN_IDS` are always owners and cannot be edited from the dashboard.
+
+**Pages:**
+- **Overview:** KPIs with comparisons, growth, actives, popular games, money.
+- **Users:** filters, sort, CSV export, and a profile with activity, rounds, wallet, ledger and audit. From a profile you can message, restrict or adjust the balance.
+- **Games:** a table of all games plus a page per game.
+- **Analytics:** activity, D1/D7/D30 and weekly cohorts, the registration-to-deposit funnel, and money.
+- **Campaigns:** Telegram broadcasts with audience filters, a live recipient count, a preview, a test send to yourself, scheduling and cancel. Link buttons have click tracking.
+- **Balances:** grant or deduct for one player, or a bulk reward to everyone who matches a filter.
+- **Transactions:** the ledger.
+- **Audit log** and **Settings:** timezone, default range, role permissions, admins and system health.
+
+**Money safety:**
+- Every grant or deduction needs a reason.
+- It writes a ledger row (admin, reason, operation id) and an audit row in the same transaction.
+- It is idempotent: a double click or a retry pays once (`ledger_op_once` unique index).
+- A balance can never go below zero.
+- Limits: $1,000 per change, $100 per player in a bulk reward, $10,000 per bulk reward.
+- Bulk rewards snapshot their recipients, then pay in small transactions. They can be resumed or stopped, and nobody is paid twice.
+
+**Campaign delivery:**
+- Recipients are fixed when the campaign is launched. Restricted players and players who blocked the bot are skipped.
+- Sends are paced at 40 ms each, in batches of 25.
+- If Telegram answers 429, the recipient waits `retry_after` and is retried.
+- 5xx errors are retried up to 3 times.
+- A 403 or "blocked" answer marks the player as having blocked the bot.
+- A timeout is never resent, because the message might have been delivered.
+- Sending continues while a dashboard tab is open, and the Vercel Cron job (`/admin-api/cron`) picks it up otherwise.
+
+**Audit log.** It records every admin action, including refused ones. A database trigger makes it append-only: UPDATE and DELETE fail.
+
+**Data honesty.** Activity means rounds played plus tracked events (`events` table: app opened, game opened, wallet, deposit/withdraw opened, bot start, round start/end, campaign received/clicked). Event tracking starts when this version is first deployed (`settings.tracking_started`). Before that date only rounds count, and the dashboard says so. Coin-era rows are never shown as dollars.
+
+**Database.** The schema migrates itself on boot (block v9 in `lib/db.js`, idempotent `IF NOT EXISTS`). It adds:
+- New columns on `users` and `ledger`.
+- New tables: `events`, `admins`, `admin_login_tokens`, `admin_sessions`, `admin_audit`, `settings`, `bulk_ops`, `bulk_op_items`, `campaigns`, `campaign_recipients` and `campaign_clicks`.
+
+Nothing existing is dropped.
+
+| Env var | Meaning |
+|---|---|
+| `ADMIN_IDS` | comma-separated Telegram user ids of the owners (required to sign in at all) |
+| `CRON_SECRET` | Vercel sends it to `/admin-api/cron`; without it the cron route refuses |
+| `CLICK_SECRET` | optional; signs campaign click links (default: derived from `BOT_TOKEN`) |
+| `APP_URL`, `BOT_TOKEN`, `WEBHOOK_SECRET` | as before; `/admin` in the bot needs `APP_URL` |
+
+**Cron.** `vercel.json` runs `/admin-api/cron` once a day, the most often the Hobby plan allows. On Pro, change the schedule to `*/5 * * * *` so scheduled campaigns go out on time. On Hobby, a scheduled campaign goes out at the next daily run or as soon as someone opens the Campaigns page.
+
+**Local:** add `ADMIN_IDS=<your id>` and `ALLOW_DEV_AUTH=1` to `.env`, run `npm run dev`, then open `http://localhost:3000/admin-api/dev-login?id=<your id>`. That route exists only with dev auth, never on Vercel.
+
 ## Process
 
 **Withdrawals** (`lib/payouts.js`). A player's request takes the cash at once; an admin approves it in the app (Profile → Withdrawal requests), which sends one `POST /wsm/withdraw` to the gateway. The gateway has no request id and no status lookup, so nothing is ever re-sent automatically: an unclear answer stays frozen until an admin checks the gateway panel.

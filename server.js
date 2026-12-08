@@ -1,7 +1,9 @@
 import express from 'express';
 import { getDb } from './lib/db.js';
 import { verifyInitData } from './lib/telegram.js';
-import { BET, BETS, BONUS, CENTS, CONTRIB, HttpError, activeBonus, afterSettle, getActive, grantBonus, settle, tickers } from './lib/core.js';
+import { BET, BETS, BONUS, CENTS, CONTRIB, HttpError, activeBonus, afterSettle, getActive, grantBonus, settle, tickers, track } from './lib/core.js';
+import { adminRouter, createLoginLink } from './lib/admin/router.js';
+import { click } from './lib/admin/campaigns.js';
 import * as mines from './lib/games/mines.js';
 import * as crash from './lib/games/crash.js';
 import * as roulette from './lib/games/roulette.js';
@@ -57,6 +59,7 @@ async function ensureUser(q, tg, { referrer = null, source = null } = {}) {
      ON CONFLICT (id) DO UPDATE SET username = EXCLUDED.username, first_name = EXCLUDED.first_name
      RETURNING (xmax = 0) AS inserted, referred_by`,
     [tg.id, tg.username ?? null, (tg.first_name ?? '').slice(0, 64), referrer, source]);
+  if (r.inserted) await track(q, tg.id, 'user_registered', { meta: source ? { source } : null });
   if (!r.inserted || !r.referred_by) return; // only brand-new users count as an invite
   const { rows: [{ n }] } = await q(
     `SELECT COUNT(*)::int AS n FROM referrals WHERE inviter=$1 AND signup_paid AND created_at > now() - interval '30 days'`, [r.referred_by]);
@@ -99,6 +102,18 @@ export function rateOk(uid, now = Date.now()) {
   b.t -= 1; return true;
 }
 
+// An admin can restrict an account from the dashboard. Remembered for 30 seconds per instance, so a restriction
+// takes effect within half a minute without an extra query on every tap.
+const statuses = new Map();
+async function statusOf(db, uid) {
+  const c = statuses.get(uid);
+  if (c && Date.now() - c.at < 30000) return c.s;
+  const { rows: [u] } = await db.query('SELECT status FROM users WHERE id=$1', [uid]);
+  if (statuses.size > 50000) statuses.clear();
+  statuses.set(uid, { s: u?.status ?? 'active', at: Date.now() });
+  return u?.status ?? 'active';
+}
+
 // ---------- auth: every /api call carries Telegram initData; the server verifies its HMAC ----------
 async function auth(req, _res, next) {
   try {
@@ -117,6 +132,7 @@ async function auth(req, _res, next) {
       if (known.size > 50000) known.clear();
       known.add(tg.id);
     }
+    if (await statusOf(db, tg.id) === 'restricted') throw new HttpError(403, 'Your account is restricted. Contact support.');
     req.uid = tg.id; req.db = db;
     next();
   } catch (e) { next(e); }
@@ -128,6 +144,9 @@ api.use(auth);
 api.get('/state', async (req, res) => {
   res.json(await req.db.tx(async q => {
     const g = await getActive(q, req.uid); // also settles a crash round that ended while the app was closed
+    // "app opened" for the dashboard: at most once per 10 minutes per player
+    const { rows: seen } = await q(`UPDATE users SET last_seen_at=now() WHERE id=$1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '10 minutes') RETURNING 1`, [req.uid]);
+    if (seen.length) await track(q, req.uid, 'app_opened');
     const b = g ? (await q(`SELECT * FROM bonuses WHERE user_id=$1 AND status='active'`, [req.uid])).rows[0] : await activeBonus(q, req.uid); // expiry only between rounds
     const { rows: [u] } = await q(
       `SELECT id, first_name, balance, bonus, lang,
@@ -203,6 +222,16 @@ api.post('/admin/withdrawals/:id', async (req, res) => {
   res.json({ status: w.status, message: w.gateway_message });
 });
 
+// Screen views the dashboard counts. Only these names, and at most one per type and game per minute per player.
+const TRACKED = ['game_opened', 'wallet_viewed', 'deposit_opened', 'withdraw_opened'];
+api.post('/track', async (req, res) => {
+  const type = req.body?.type, game = req.body?.game ?? null;
+  if (!TRACKED.includes(type) || (game !== null && !Object.hasOwn(GAMES, game))) throw new HttpError(400, 'Unknown event');
+  await req.db.query(`INSERT INTO events (user_id, type, game) SELECT $1,$2,$3 WHERE NOT EXISTS (SELECT 1 FROM events
+    WHERE user_id=$1 AND type=$2 AND game IS NOT DISTINCT FROM $3 AND created_at > now() - interval '1 minute')`, [req.uid, type, game]);
+  res.json({ ok: true });
+});
+
 // Invites tab: who joined through my link and where each reward stands
 api.get('/referrals', async (req, res) => {
   const { rows } = await req.db.query(
@@ -272,6 +301,14 @@ api.get('/leaderboard', async (req, res) => {
 });
 
 app.use('/api', api);
+app.use('/admin-api', adminRouter({ enabledGames: ENABLED, originOf, devAuth: DEV_AUTH }));
+app.get('/admin', (_req, res) => res.redirect('/admin/'));
+// a tracked campaign button: count the click once, then go where the button points
+app.get('/c/:token', async (req, res) => {
+  const url = await click(await getDb(), req.params.token).catch(e => { console.error('click', e); return null; });
+  if (!url) return res.status(404).send('This link has expired.');
+  res.redirect(302, url);
+});
 app.get('/', (_req, res) => res.redirect('/index.html')); // on Vercel the function owns "/", static files live on the CDN
 app.get('/config', (_req, res) => res.json({ bot: BOT_USERNAME || null }));
 
@@ -412,6 +449,11 @@ app.post('/bot', async (req, res) => {
       await tgSend({ chat_id, text: cmd === '/terms' ? T.terms(BONUS_TERMS) : process.env.PAY_SUPPORT ? T.support(process.env.PAY_SUPPORT) : T.noSupport });
     } else if (cmd === '/language') {
       await askLang(chat_id);
+    } else if (cmd === '/admin' && msg.chat.type === 'private' && APP_URL) {
+      // a one-time dashboard sign-in link, only for admins; everyone else gets no answer at all
+      const link = await createLoginLink(await getDb(), msg.from.id, new URL(APP_URL).origin);
+      if (link) await tgSend({ chat_id, text: 'Your dashboard sign-in link. It works once, for 10 minutes. Do not forward it.',
+        reply_markup: { inline_keyboard: [[{ text: 'Open dashboard', url: link }]] } });
     } else if (Object.hasOwn(PICK, msg.text.trim()) && APP_URL) {
       const lang = PICK[msg.text.trim()];
       const db = await getDb();
@@ -422,7 +464,7 @@ app.post('/bot', async (req, res) => {
     } else if (cmd === '/start' && APP_URL) {
       // /start ref_<id>: Telegram is the trusted source of who invited whom (webhook is secret-checked)
       const start = parseStart(msg.text.trim().split(/\s+/)[1]);
-      await getDb().then(db => db.tx(q => ensureUser(q, msg.from, start)));
+      await getDb().then(db => db.tx(async q => { await ensureUser(q, msg.from, start); await track(q, msg.from.id, 'bot_started'); }));
       await askLang(chat_id); // the banner and the welcome follow the language pick
     }
   } catch (e) { console.error('bot', e); }
