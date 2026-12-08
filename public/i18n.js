@@ -248,6 +248,8 @@ const FA = {
   'Withdraw on the network you deposited with': 'روی همان شبکه‌ای برداشت کن که با آن واریز کرده‌ای',
   'Withdrawals are not available on this network': 'برداشت روی این شبکه فعال نیست',
   'This withdrawal can no longer be cancelled': 'این برداشت دیگر قابل لغو نیست',
+  'Added by Plus Games': 'افزوده‌شده توسط پلاس گیمز', 'Adjusted by Plus Games': 'اصلاح‌شده توسط پلاس گیمز',
+  'Your account is restricted. Contact support.': 'حسابت محدود شده است. با پشتیبانی تماس بگیر.',
   // withdrawals (admin)
   'Withdrawal requests': 'درخواست‌های برداشت', 'Taken from balance': 'کم‌شده از موجودی', 'Deposited in total': 'مجموع واریز', 'Paid out before': 'برداشت‌های قبلی', Asked: 'زمان درخواست',
   'First payout to this address': 'اولین پرداخت به این آدرس', '⚠ {n} other players have used this address': '⚠ {n} بازیکن دیگر هم از این آدرس استفاده کرده‌اند',

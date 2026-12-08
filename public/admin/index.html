@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a0a0f">
+<title>Plus Games · Admin</title>
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="preload" href="../fonts/poppins-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="admin.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<div class="boot" id="boot"><div class="spinner" aria-label="Loading"></div></div>
+
+<section class="signin" id="signin" hidden>
+  <div class="signin-card">
+    <img src="../img/emblem-128.webp" alt="" width="56" height="56">
+    <h1>Plus Games Admin</h1>
+    <p id="signinMsg">Sign in through the bot. Open Telegram, send <code>/admin</code> to the bot, and tap the link it sends you.</p>
+    <p class="muted small">The link works once and expires after 10 minutes. Only Telegram accounts added as admins get one.</p>
+  </div>
+</section>
+
+<div class="shell" id="shell" hidden>
+  <aside class="side" id="side" aria-label="Main navigation">
+    <div class="brand"><img src="../img/emblem-128.webp" alt="" width="28" height="28"><b>Plus Games</b><span class="tag">Admin</span></div>
+    <nav id="nav"></nav>
+    <button type="button" class="collapse" id="collapse" aria-label="Collapse sidebar" title="Collapse sidebar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="main">
+    <header class="top">
+      <button type="button" class="icon-btn menu" id="menu" aria-label="Open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div class="crumbs" id="crumbs"></div>
+      <div class="search" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg>
+        <input id="search" type="search" placeholder="Search users by name, @username or ID" autocomplete="off" aria-label="Search users">
+        <div class="search-results" id="searchResults" hidden></div>
+      </div>
+      <div class="range" id="range" hidden></div>
+      <button type="button" class="icon-btn bell" id="bell" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i id="bellDot" hidden></i></button>
+      <div class="pop" id="notes" hidden></div>
+      <button type="button" class="me" id="me" aria-label="Account"></button>
+      <div class="pop me-pop" id="mePop" hidden></div>
+    </header>
+    <main id="page" tabindex="-1"></main>
+  </div>
+</div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<dialog id="dialog"></dialog>
+</body>
+</html>
