@@ -15,7 +15,13 @@ export const haptic = (t, k) => { try { tg?.HapticFeedback?.[t]?.(k); } catch {}
 export const rid = () => crypto.randomUUID?.() ?? `r${Date.now()}${Math.random().toString(36).slice(2)}`;
 export const COIN = I.coin;
 export const fmt = n => n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
-export const dollars = n => `$${fmt(n)}`; // a money amount: $1, $0.50, $1,250.75
+// Free demo mode: the player bets free demo coins instead of dollars (no deposits, no withdrawals).
+export const isDemo = () => S.user?.mode === 'demo';
+export const DEMO_COIN = '🪙';
+// an amount in what the player is betting with right now: $1, $0.50, $1,250.75, or 25 🪙 in demo mode
+export const dollars = n => (isDemo() ? `${fmt(n)} ${DEMO_COIN}` : `$${fmt(n)}`);
+// the button a game shows when the balance is too low: Deposit, or (demo) get free coins in the wallet
+export const topupLabel = () => (isDemo() ? `${t('Get free coins')} <small>${t('Not enough coins')}</small>` : `${t('Deposit')} <small>${t('Not enough balance')}</small>`);
 // the highest bet allowed right now: capped while a bonus is active (the server checks it too)
 export const maxBet = () => S.user?.bonusInfo?.maxBet ?? Infinity;
 
@@ -31,7 +37,7 @@ export function stepBet(dir) {
 export function betControl(locked) {
   return `<span class="lbl">${I.stack}<span>${t('Bet')}</span></span>
     <button type="button" class="step-btn" data-step="-1" aria-label="${t('Lower bet')}" ${locked || S.bet <= S.config.bet.min ? 'disabled' : ''}>${I.minus}</button>
-    <label class="bet-in" dir="ltr"><span aria-hidden="true">$</span><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" data-bet-in value="${S.bet}" style="width:${String(S.bet).length + 0.3}ch"
+    <label class="bet-in" dir="ltr"><span aria-hidden="true">${isDemo() ? DEMO_COIN : '$'}</span><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" data-bet-in value="${S.bet}" style="width:${String(S.bet).length + 0.3}ch"
       aria-label="${t('Bet amount')}" title="${t('Type a bet from {a} to {b}', { a: dollars(S.config.bet.min), b: dollars(betMax()) })}" ${locked ? 'disabled' : ''}></label>
     <button type="button" class="step-btn" data-step="1" aria-label="${t('Raise bet')}" ${locked || S.bet >= betMax() ? 'disabled' : ''}>${I.plus}</button>`;
 }

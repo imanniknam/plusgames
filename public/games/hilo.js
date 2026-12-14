@@ -1,4 +1,4 @@
-import { COIN, S, api, bindFair, betControl, bindBetInput, dollars, fmt, haptic, stepBet, makeAct, rid, setBalance } from '../core.js';
+import { COIN, S, api, bindFair, betControl, bindBetInput, dollars, topupLabel, fmt, haptic, stepBet, makeAct, rid, setBalance } from '../core.js';
 import * as fx from '../fx.js';
 import { I } from '../icons.js';
 import { t } from '../i18n.js';
@@ -77,7 +77,7 @@ export default function mount(root, { initial, refresh, resync }) {
     const betLocked = active || act.busy;
     const cta = active && g.guesses ? [`${I.cash}${t('Cash out')} <small>${dollars(g.cashout)}</small>`, 'cash', act.busy]
       : active ? [t('Make your guess'), 'wait', true]
-      : S.user.balance < S.bet ? [`${I.cash}${t('Deposit')} <small>${t('Not enough balance')}</small>`, 'topup', false] // opens the Deposit screen
+      : S.user.balance < S.bet ? [`${I.cash}${topupLabel()}`, 'topup', false] // opens the Deposit screen
       : [`${I.play}${t(g ? 'Deal again' : 'Deal')}`, '', act.busy];
     const btn = (p, arrow) => {
       const o = active ? g[p] : null;

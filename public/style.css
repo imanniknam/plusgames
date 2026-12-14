@@ -834,7 +834,7 @@ body.in-game .pkboard.ps { flex: 1 0 auto; height: auto; min-height: 250px; marg
 .lang-row { display: flex; gap: 10px; justify-content: center; margin: 6px 0; }
 .lang-btn { min-width: 120px; min-height: 48px; padding: 10px 18px; border-radius: 14px; border: 1px solid rgba(168,85,247,.45); background: rgba(124,58,237,.18); font-weight: 700; font-size: 16px; cursor: pointer; }
 .lang-btn.on { background: linear-gradient(135deg, #7c3aed, #2563eb 60%, #06b6d4); border-color: transparent; }
-.lang-q { text-align: center; margin: 0 0 10px; color: var(--muted, #a1a1c2); }
+.lang-q { text-align: center; margin: 0 0 10px; color: var(--text2); }
 
 /* "provably fair" line on home: tap it for how it works */
 .how-fair { margin-top: 18px; font-size: 12.5px; color: var(--text2); }
@@ -925,3 +925,26 @@ body.in-game .pkboard.ps { flex: 1 0 auto; height: auto; min-height: 250px; marg
 /* a game's "Not enough balance" button: Deposit on top, the reason under it */
 .play.topup { flex-wrap: wrap; align-content: center; row-gap: 2px; column-gap: 8px; line-height: 1.1; }
 .play.topup small { flex-basis: 100%; text-align: center; font-size: 11px; text-transform: none; white-space: nowrap; }
+
+/* ---------- free demo mode ---------- */
+/* header pill: shows the mode the player is betting in; tapping it switches */
+.mode-pill { margin-inline-start: auto; min-height: 30px; padding: 0 11px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1;
+  letter-spacing: .08em; text-transform: uppercase; color: #bbf7d0; background: rgba(34,197,94,.12); border: 1.5px solid rgba(34,197,94,.55); }
+.mode-pill::after { content: ''; position: absolute; inset: -7px; } /* 44px hit area */
+.mode-pill { position: relative; }
+body.demo .mode-pill { color: #fde68a; background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.7); box-shadow: 0 0 12px rgba(245,158,11,.35); }
+.mode-pill + .wallet { margin-inline-start: 0; }
+/* in demo the header shows coins, not the dollar coin */
+body.demo .wallet .coin-ic { display: none; }
+body.demo .wallet::before { content: '🪙'; font-size: 18px; line-height: 1; }
+body.demo .wallet { border-color: rgba(245,158,11,.6); }
+body.demo .plus { background: linear-gradient(135deg, #fbbf24, #f59e0b); color: #3b2300; box-shadow: 0 0 10px rgba(245,158,11,.6); }
+.demo-card { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 14px; border-color: rgba(245,158,11,.45); }
+.demo-card > div { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.demo-card b { font-size: 15px; }
+.demo-card small { font-size: 12px; line-height: 1.45; color: var(--text2); }
+.demo-card .btn2 { flex: none; min-height: 44px; padding: 0 16px; white-space: nowrap; }
+.balance-card.demo { border-color: rgba(245,158,11,.6); }
+.balance-card.demo .demo-coin { font-size: .8em; margin-inline-end: 6px; }
+/* narrow phones with our own back button showing (plain browser): the brand word makes room for the mode pill */
+@media (max-width: 420px) { .top:has(#back:not([hidden])) .brandmark b { display: none; } }

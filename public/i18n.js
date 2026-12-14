@@ -260,4 +260,18 @@ const FA = {
   'Tap again to confirm': 'برای تأیید دوباره بزن', 'No open withdrawals': 'برداشت بازی وجود ندارد',
   'Not paid': 'پرداخت نشد', 'Unclear · check the gateway panel': 'نامعلوم · پنل درگاه را چک کن', Refunded: 'پول برگشت',
   'This withdrawal is already being handled': 'این برداشت در حال رسیدگی است', 'No payout token is set for this network': 'توکن برداشت این شبکه تنظیم نشده',
+
+  // free demo mode
+  Real: 'واقعی', Demo: 'دمو', 'Demo mode': 'حالت دمو', 'Demo coins': 'سکه‌های دمو', 'Free demo coins': 'سکه‌های رایگان دمو',
+  'Playing with free demo coins. Tap to play with real money.': 'داری با سکه رایگان دمو بازی می‌کنی. برای بازی با پول واقعی بزن.',
+  'Playing with real money. Tap to play with free demo coins.': 'داری با پول واقعی بازی می‌کنی. برای بازی با سکه رایگان بزن.',
+  'Demo mode: you are playing with free coins': 'حالت دمو: داری با سکه رایگان بازی می‌کنی', 'Real money mode': 'حالت پول واقعی',
+  'You are playing with free coins. They are only for practice: they cannot be deposited, withdrawn or turned into money.': 'داری با سکه رایگان بازی می‌کنی. این سکه‌ها فقط برای تمرین‌اند: واریز، برداشت یا تبدیل به پول نمی‌شوند.',
+  'Play for real': 'بازی با پول واقعی', 'Try it for free': 'رایگان امتحان کن', 'Play free': 'بازی رایگان',
+  'Play every game with {n} free demo coins. No deposit needed.': 'همه بازی‌ها را با {n} سکه رایگان دمو بازی کن. واریز لازم نیست.',
+  'Get free coins': 'سکه رایگان بگیر', 'Not enough coins': 'سکه کافی نداری', 'Get {n} free coins': '{n} سکه رایگان بگیر', '{n} free coins added': '{n} سکه رایگان اضافه شد',
+  'Demo coins are only for practice. They cannot be deposited, withdrawn or turned into money. When they run out, you can get {n} new ones for free.':
+    'سکه‌های دمو فقط برای تمرین‌اند. واریز، برداشت یا تبدیل به پول نمی‌شوند. وقتی تمام شدند، می‌توانی دوباره {n} سکه رایگان بگیری.',
+  'Not available in demo mode. Switch to real money first.': 'در حالت دمو در دسترس نیست. اول به پول واقعی برگرد.',
+  'You still have coins to play with': 'هنوز سکه برای بازی داری',
 };

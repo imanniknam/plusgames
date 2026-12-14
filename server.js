@@ -1,7 +1,7 @@
 import express from 'express';
 import { getDb } from './lib/db.js';
 import { verifyInitData } from './lib/telegram.js';
-import { BET, BETS, BONUS, CENTS, CONTRIB, HttpError, activeBonus, afterSettle, getActive, grantBonus, settle, tickers, track } from './lib/core.js';
+import { BET, BETS, BONUS, CENTS, CONTRIB, DEMO, HttpError, NAMES, activeBonus, afterSettle, balanceOf, getActive, grantBonus, settle, tickers, track } from './lib/core.js';
 import { adminRouter, createLoginLink } from './lib/admin/router.js';
 import { click } from './lib/admin/campaigns.js';
 import * as mines from './lib/games/mines.js';
@@ -70,7 +70,7 @@ async function ensureUser(q, tg, { referrer = null, source = null } = {}) {
 // What an invited friend has done so far: dollars deposited and dollars wagered in finished rounds.
 const friendProgress = async (q, uid) => (await q(
   `SELECT (SELECT COALESCE(SUM(amount), 0) FROM ledger WHERE user_id=$1 AND kind='deposit')::bigint AS deposited,
-          (SELECT COALESCE(SUM(bet), 0) FROM games WHERE user_id=$1 AND status <> 'active' AND NOT coin_era)::bigint AS wagered`, [uid])).rows[0];
+          (SELECT COALESCE(SUM(bet), 0) FROM games WHERE user_id=$1 AND status <> 'active' AND NOT coin_era AND NOT demo)::bigint AS wagered`, [uid])).rows[0];
 
 // After each finished round of an invited player: reward the inviter once the friend has deposited and played it through.
 afterSettle.push(async (q, g) => {
@@ -149,14 +149,17 @@ api.get('/state', async (req, res) => {
     if (seen.length) await track(q, req.uid, 'app_opened');
     const b = g ? (await q(`SELECT * FROM bonuses WHERE user_id=$1 AND status='active'`, [req.uid])).rows[0] : await activeBonus(q, req.uid); // expiry only between rounds
     const { rows: [u] } = await q(
-      `SELECT id, first_name, balance, bonus, lang,
+      `SELECT id, first_name, balance, bonus, coins, mode, lang,
          (SELECT COUNT(*) FROM users r WHERE r.referred_by = u.id) AS invited,
          EXISTS (SELECT 1 FROM ledger l WHERE l.user_id = u.id AND l.kind = 'deposit') AS deposited
        FROM users u WHERE id=$1`, [req.uid]);
     return {
       user: {
         id: u.id, name: u.first_name, lang: u.lang ?? null, invited: Number(u.invited), deposited: u.deposited, admin: adminIds().includes(req.uid),
-        balance: (Number(u.balance) + Number(u.bonus)) / CENTS, cash: Number(u.balance) / CENTS, bonus: Number(u.bonus) / CENTS,
+        mode: u.mode, coins: Number(u.coins) / CENTS,
+        // balance = what the bet buttons spend in the current mode (dollars, or coins in demo)
+        balance: (u.mode === 'demo' ? Number(u.coins) : Number(u.balance) + Number(u.bonus)) / CENTS,
+        cash: Number(u.balance) / CENTS, bonus: Number(u.bonus) / CENTS,
         bonusInfo: b ? {
           amount: b.amount / CENTS, wagered: Math.min(Number(b.wagered), Number(b.wager_required)) / CENTS, required: b.wager_required / CENTS,
           maxBet: b.max_bet / CENTS, maxConvert: b.max_convert / CENTS, expiresAt: new Date(b.expires_at).getTime(),
@@ -165,7 +168,7 @@ api.get('/state', async (req, res) => {
       game: view(g) ?? null,
       serverNow: Date.now(),
       config: {
-        bets: BETS, bet: BET, bot: BOT_USERNAME ?? null, crypto: enabledNetworks(), deposit: DEPOSIT, withdraw: payoutNetworks().length > 0,
+        bets: BETS, bet: BET, bot: BOT_USERNAME ?? null, demoStart: DEMO.start / CENTS, crypto: enabledNetworks(), deposit: DEPOSIT, withdraw: payoutNetworks().length > 0,
         firstBonus: { pct: BONUS.pct, max: BONUS.max / CENTS, minDeposit: BONUS.minDeposit / CENTS, wagerX: BONUS.wagerX, maxBet: BONUS.maxBet / CENTS,
           convertX: BONUS.convertX, days: BONUS.days, contrib: CONTRIB },
         referral: { reward: REF.reward / CENTS, minDeposit: REF.minDeposit / CENTS, windowDays: REF.windowDays },
@@ -185,6 +188,40 @@ api.post('/lang', async (req, res) => {
   await req.db.query('UPDATE users SET lang=$2 WHERE id=$1', [req.uid, lang]);
   res.json({ lang });
 });
+
+// Free demo mode: switch between real money and demo coins. Not in the middle of a round (it is paid in what it was bet with).
+api.post('/mode', async (req, res) => {
+  const mode = req.body?.mode;
+  if (mode !== 'real' && mode !== 'demo') throw new HttpError(400, 'Unknown mode');
+  res.json(await req.db.tx(async q => {
+    await q('SELECT id FROM users WHERE id=$1 FOR UPDATE', [req.uid]);
+    const g = await getActive(q, req.uid);
+    if (g && g.demo !== (mode === 'demo')) throw new HttpError(409, `Finish your ${NAMES[g.game]} round first`, { activeGame: g.game });
+    await q('UPDATE users SET mode=$2 WHERE id=$1', [req.uid, mode]);
+    return { mode, balance: await balanceOf(q, req.uid) };
+  }));
+});
+// Out of demo coins: start again with the full amount. Only when there is not enough left for the smallest bet.
+api.post('/demo/refill', async (req, res) => {
+  res.json(await req.db.tx(async q => {
+    const { rows: [u] } = await q('SELECT coins FROM users WHERE id=$1 FOR UPDATE', [req.uid]);
+    if (Number(u.coins) >= BET.min * CENTS) throw new HttpError(400, 'You still have coins to play with');
+    const g = await getActive(q, req.uid);
+    if (g?.demo) throw new HttpError(409, `Finish your ${NAMES[g.game]} round first`, { activeGame: g.game });
+    await q('UPDATE users SET coins=$2 WHERE id=$1', [req.uid, DEMO.start]);
+    await track(q, req.uid, 'demo_refill');
+    return { coins: DEMO.start / CENTS, balance: await balanceOf(q, req.uid) };
+  }));
+});
+// Real money only: deposits and withdrawals are refused while the player is in demo mode.
+const realOnly = async (req, _res, next) => {
+  try {
+    const { rows: [u] } = await req.db.query('SELECT mode FROM users WHERE id=$1', [req.uid]);
+    if (u?.mode === 'demo') throw new HttpError(403, 'Not available in demo mode. Switch to real money first.');
+    next();
+  } catch (e) { next(e); }
+};
+api.post(['/crypto/order', '/withdraw'], realOnly);
 
 // Deposits, crypto: the order shows the wallet to pay into; polling it makes the server ask the gateway, which is what credits the dollars
 const originOf = req => { try { return new URL(APP_URL).origin; } catch { return `${req.protocol}://${req.get('host')}`; } };
@@ -247,7 +284,8 @@ api.get('/history', async (req, res) => {
   if (game !== undefined && !(typeof game === 'string' && Object.hasOwn(GAMES, game))) throw new HttpError(400, 'Unknown game');
   const { rows } = await req.db.query(
     `SELECT * FROM games WHERE user_id=$1 AND status <> 'active' AND NOT coin_era AND ($2::text IS NULL OR game = $2) AND game = ANY($3)
-     ORDER BY id DESC LIMIT 10`, [req.uid, game ?? null, ENABLED]);
+       AND demo = (SELECT mode = 'demo' FROM users WHERE id=$1)
+     ORDER BY id DESC LIMIT 10`, [req.uid, game ?? null, ENABLED]); // rounds of the mode the player is in
   res.json({ games: rows.map(view) });
 });
 
@@ -279,13 +317,14 @@ async function xpOf(q, uid) {
   return Number(r.xp);
 }
 
-// Profile tab: stats derived from real rounds
+// Profile tab: stats from the rounds of the current mode (real money, or demo coins). Levels count both.
 api.get('/profile', async (req, res) => {
   const { rows: [s] } = await req.db.query(
     `SELECT COUNT(*) AS rounds, COUNT(*) FILTER (WHERE status='cashed') AS wins,
        COALESCE(SUM(payout - bet), 0) AS net, COALESCE(SUM(bet), 0) AS wagered,
        COALESCE(MAX(mult_x100) FILTER (WHERE status='cashed'), 0) AS best
-     FROM games WHERE user_id=$1 AND status <> 'active' AND NOT coin_era AND game = ANY($2)`, [req.uid, ENABLED]);
+     FROM games WHERE user_id=$1 AND status <> 'active' AND NOT coin_era AND game = ANY($2)
+       AND demo = (SELECT mode = 'demo' FROM users WHERE id=$1)`, [req.uid, ENABLED]);
   res.json({ rounds: Number(s.rounds), wins: Number(s.wins), net: Number(s.net) / CENTS, best: Number(s.best) / 100, ...levelOf(await xpOf(req.db.query, req.uid)) });
 });
 
@@ -294,7 +333,7 @@ api.get('/leaderboard', async (req, res) => {
   const { rows } = await req.db.query(
     `SELECT u.id, u.first_name AS name, SUM(g.payout - g.bet) AS profit, COUNT(*) AS games, MAX(g.ended_at) AS last
      FROM games g JOIN users u ON u.id = g.user_id
-     WHERE g.status <> 'active' AND NOT g.coin_era AND g.game = ANY($1)
+     WHERE g.status <> 'active' AND NOT g.coin_era AND NOT g.demo AND g.game = ANY($1)
        AND g.ended_at >= (date_trunc('week', (now() AT TIME ZONE 'Asia/Tehran') + interval '2 days') - interval '2 days') AT TIME ZONE 'Asia/Tehran'
      GROUP BY u.id ORDER BY profit DESC, last ASC LIMIT 10`, [ENABLED]);
   res.json({ top: rows.map(r => ({ name: r.name || 'Player', profit: Number(r.profit) / CENTS, games: Number(r.games), me: Number(r.id) === req.uid })) });

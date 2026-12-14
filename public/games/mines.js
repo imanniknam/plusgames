@@ -1,4 +1,4 @@
-import { S, api, betControl, bindBetInput, bindFair, dollars, fmt, haptic, makeAct, rid, setBalance, stepBet } from '../core.js';
+import { S, api, betControl, bindBetInput, bindFair, dollars, topupLabel, fmt, haptic, makeAct, rid, setBalance, stepBet } from '../core.js';
 import * as fx from '../fx.js';
 import { BOMB, GEM, I, MARK } from '../icons.js';
 import { t } from '../i18n.js';
@@ -71,7 +71,7 @@ export default function mount(root, { initial, refresh, resync }) {
       .map(m => `<button type="button" class="bchip" role="radio" aria-checked="${m === bombs()}" data-bombs="${m}" ${betLocked ? 'disabled' : ''}>${m}</button>`).join('');
     const cta = active && k ? [`${I.cash}${t('Cash out')} <small>${dollars(g.cashout)}</small>`, 'cash', act.busy]
       : active ? [t('Pick a tile'), 'wait', true]
-      : S.user.balance < S.bet ? [`${I.cash}${t('Deposit')} <small>${t('Not enough balance')}</small>`, 'topup', false] // opens the Deposit screen
+      : S.user.balance < S.bet ? [`${I.cash}${topupLabel()}`, 'topup', false] // opens the Deposit screen
       : [`${I.play}${t(g ? 'Play again' : 'Play')}`, '', act.busy];
     root.innerHTML = `
       <div class="mboard"><div class="mgrid ${g ? '' : 'idle'}">${cells}</div></div>

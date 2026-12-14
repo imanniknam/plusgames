@@ -1,4 +1,4 @@
-import { COIN, S, api, bindFair, betControl, bindBetInput, dollars, fmt, haptic, stepBet, makeAct, rid, setBalance } from '../core.js';
+import { COIN, S, api, bindFair, betControl, bindBetInput, dollars, topupLabel, fmt, haptic, stepBet, makeAct, rid, setBalance } from '../core.js';
 import * as fx from '../fx.js';
 import { I } from '../icons.js';
 import { t } from '../i18n.js';
@@ -115,7 +115,7 @@ export default function mount(root, { initial, refresh, resync }) {
     const betLocked = active || act.busy;
     const cta = active && k ? [`${I.cash}${t('Cash out')} <small>${dollars(g.cashout)}</small>`, 'cash', act.busy]
       : active ? [t('Tap a corner'), 'wait', true]
-      : S.user.balance < S.bet ? [`${I.cash}${t('Deposit')} <small>${t('Not enough balance')}</small>`, 'topup', false] // opens the Deposit screen
+      : S.user.balance < S.bet ? [`${I.cash}${topupLabel()}`, 'topup', false] // opens the Deposit screen
       : [`${I.play}${t(g ? 'Play again' : 'Play')}`, '', act.busy];
     // after the round: where each shot went (green = goal, red = saved)
     const marks = g && !active ? g.shots.map((z, s) => `<i class="ps-mark ${g.keepers[s] === z ? 'saved' : 'goal'}" style="left:${Z[z][0]}%;top:${Z[z][1]}%"></i>`).join('') : '';

@@ -1,4 +1,4 @@
-import { $, COIN, S, ago, api, esc, fmt, haptic, initData, setBalance, tg, toast } from './core.js';
+import { $, COIN, DEMO_COIN, S, ago, api, dollars, esc, fmt, haptic, initData, isDemo, setBalance, tg, toast } from './core.js';
 import mines from './games/mines.js';
 import * as fx from './fx.js';
 import { GEM, I } from './icons.js';
@@ -44,8 +44,53 @@ async function loadState() {
   for (const id of Object.keys(ALL_GAMES)) if (s.config.games[id]) GAMES[id] = ALL_GAMES[id];
   activeGame = s.game;
   if (s.user.lang && s.user.lang !== LANG) setLang(s.user.lang);
+  showMode();
   setBalance(s.user.balance);
   return s;
+}
+
+// ---------- free demo mode ----------
+// The header pill shows the mode and switches it. Demo = free coins; deposits and withdrawals are hidden (the server refuses them too).
+function showMode() {
+  const demo = isDemo(), b = $('#mode');
+  document.body.classList.toggle('demo', demo);
+  b.hidden = false;
+  b.textContent = t(demo ? 'Demo' : 'Real');
+  b.setAttribute('aria-label', t(demo ? 'Playing with free demo coins. Tap to play with real money.' : 'Playing with real money. Tap to play with free demo coins.'));
+  $('#plus').setAttribute('aria-label', t(demo ? 'Demo coins' : 'Deposit'));
+}
+let switching = false;
+async function switchMode(mode) {
+  if (switching || !S.user || S.user.mode === mode) return;
+  switching = true; haptic('impactOccurred', 'medium');
+  try {
+    await api('/mode', { mode });
+    S.user.balance = null; // a different wallet: show the new amount at once instead of counting from the old one
+    await loadState();
+    toast(mode === 'demo' ? t('Demo mode: you are playing with free coins') : t('Real money mode'));
+    go(isGame(screen) ? screen : screen === 'deposit' || screen === 'withdraw' ? 'wallet' : screen);
+  } catch (e) {
+    toast(e.message); haptic('notificationOccurred', 'error');
+    // a round is open: take them to it (reloading it first), unless they are already looking at it
+    if (e.data?.activeGame && screen !== e.data.activeGame) dispatchEvent(new CustomEvent('active-game', { detail: e.data.activeGame }));
+  } finally { switching = false; }
+}
+$('#mode').onclick = () => S.user && switchMode(isDemo() ? 'real' : 'demo');
+async function refillCoins() {
+  try {
+    const r = await api('/demo/refill', {});
+    S.user.coins = r.coins; setBalance(r.balance); haptic('notificationOccurred', 'success');
+    toast(t('{n} free coins added', { n: fmt(r.coins) }));
+    if (screen === 'wallet') RENDER.wallet();
+  } catch (e) { toast(e.message); }
+}
+// Home: in demo, a reminder that this is play money; in real mode before any deposit, the way to try for free.
+function demoCard() {
+  if (isDemo()) return `<div class="panel demo-card"><div><b>${DEMO_COIN} ${t('Demo mode')}</b><small>${t('You are playing with free coins. They are only for practice: they cannot be deposited, withdrawn or turned into money.')}</small></div>
+      <button type="button" class="btn2" data-act="real">${t('Play for real')}</button></div>`;
+  if (S.user.deposited) return '';
+  return `<div class="panel demo-card"><div><b>${DEMO_COIN} ${t('Try it for free')}</b><small>${t('Play every game with {n} free demo coins. No deposit needed.', { n: fmt(S.config.demoStart) })}</small></div>
+      <button type="button" class="btn2" data-act="demo">${t('Play free')}</button></div>`;
 }
 
 // ---------- routing ----------
@@ -115,7 +160,7 @@ $('#plus').onclick = () => S.user && go('wallet');
 // The active bonus: how much of its wagering is done, and how long it has left.
 function bonusCard() {
   const b = S.user.bonusInfo;
-  if (!b) return '';
+  if (!b || isDemo()) return '';
   const pct = Math.min(100, (b.wagered / b.required) * 100), days = Math.max(0, Math.ceil((b.expiresAt - Date.now()) / 864e5));
   return `<div class="panel bonus-card">
       <div class="bonus-top"><span>${I.gift}<b>${t('Bonus {n}', { n: usd(S.user.bonus) })}</b></span><small>${t('{d} days left', { d: fmt(days) })}</small></div>
@@ -126,7 +171,7 @@ function bonusCard() {
 }
 // Before the first deposit: the welcome offer, with its main terms right on the card.
 function firstBonusPromo() {
-  if (S.user.deposited) return '';
+  if (S.user.deposited || isDemo()) return '';
   const F = S.config.firstBonus;
   return `<div class="promo daily">
       <div><small>${t('Welcome offer')}</small><b>${t('{p}% bonus on your<br>first deposit', { p: fmt(F.pct) })}</b>
@@ -146,6 +191,7 @@ function showLevel(L) {
 }
 const signed = n => ltr(`${n >= 0 ? '+' : '−'}${fmt(Math.abs(n))}`);
 const signedUsd = n => ltr(`${n >= 0 ? '+' : '−'}$${fmt(Math.abs(n))}`);
+const signedAmt = n => ltr(`${n >= 0 ? '+' : '−'}${dollars(Math.abs(n))}`); // dollars, or coins in demo mode
 
 // ---- crypto deposit: the server opens a gateway transaction and hands back the wallet to pay into; we only watch its status ----
 const safeImg = s => (/^(https:\/\/|data:image\/)/.test(s ?? '') ? s : /^[A-Za-z0-9+/=]{200,}$/.test(s ?? '') ? `data:image/png;base64,${s}` : null);
@@ -219,7 +265,7 @@ function gameRow(g) {
     : g.game === 'crash' ? `crashed ${g.crash.toFixed(2)}x${g.won ? ` · out ${x}` : ''}`
     : `${g.type === 'number' ? '#' + g.pick : RLABEL[g.type]} · landed ${g.number}`;
   return `<li class="row panel"><span class="gi c-${g.game}">${m.icon}</span>
-    <div class="mid"><b>${t(m.name)}</b><small>${detail} · ${t('bet {n}', { n: usd(g.bet) })}</small></div>
+    <div class="mid"><b>${t(m.name)}</b><small>${detail} · ${t('bet {n}', { n: ltr(dollars(g.bet)) })}</small></div>
     <div class="end"><span class="${g.won ? 'pos' : 'neg'}">${t(g.won ? 'Win' : 'Lose')} ${signed(g.net)}</span><small>${ago(g.createdAt)}</small></div></li>`;
 }
 const listError = e => { const l = $('[data-list]'); if (l) l.innerHTML = `<li class="empty">${esc(t(e.message))}</li>`; };
@@ -231,7 +277,7 @@ const RENDER = {
       <div class="hello panel">${avatar()}
         <b class="hello-name"><bdi>${esc(S.user.name || t('Player'))}</bdi></b>
         <div class="lvl" data-lvl><b>&nbsp;</b><small>&nbsp;</small></div></div>
-      ${firstBonusPromo()}${bonusCard()}
+      ${demoCard()}${firstBonusPromo()}${bonusCard()}
       <div class="quick">
         <button type="button" class="panel" data-act="top">${I.trophy}<span>${t('Leaderboard')}</span></button>
       </div>
@@ -260,6 +306,17 @@ const RENDER = {
   },
 
   async wallet() {
+    if (isDemo()) { // play money: no deposits, withdrawals or transactions; free refill once the coins run out
+      const out = S.user.balance < S.config.bet.min; // in demo mode the balance is the coins
+      $('#screen').innerHTML = `
+        <div class="sec-title" style="margin-top:4px">${t('Demo coins')}</div>
+        <div class="balance-card panel neon demo"><small>${t('Free demo coins')}</small>
+          <div class="big"><span class="demo-coin">${DEMO_COIN}</span><span>${fmt(S.user.balance)}</span></div>
+          ${out ? `<button type="button" class="play buy" data-act="refill">${t('Get {n} free coins', { n: fmt(S.config.demoStart) })}</button>` : ''}
+          <button type="button" class="btn-green wide" data-act="real">${t('Play for real')}</button></div>
+        <p class="note">${t('Demo coins are only for practice. They cannot be deposited, withdrawn or turned into money. When they run out, you can get {n} new ones for free.', { n: fmt(S.config.demoStart) })}</p>`;
+      return;
+    }
     $('#screen').innerHTML = `
       <div class="sec-title" style="margin-top:4px">${t('Wallet')}</div>
       <div class="balance-card panel neon"><small>${t('Your balance')}</small>
@@ -322,7 +379,7 @@ const RENDER = {
       $('[data-xp]').innerHTML = `<div class="xpbar"><i style="width:${L.pct}%"></i></div><small>${t('Level {n}', { n: fmt(L.lv) })} · <bdi dir="ltr">${fmt(L.xp)} / ${fmt(L.hi)} XP</bdi></small>`;
       $('[data-stats]').innerHTML = [
         [fmt(p.rounds), 'Rounds'], [p.rounds ? fmt(Math.round((p.wins / p.rounds) * 100)) + '%' : '—', 'Win rate'],
-        [`<span class="${p.net >= 0 ? 'pos' : 'neg'}">${signedUsd(p.net)}</span>`, 'Net'], [p.best ? p.best.toFixed(2) + 'x' : '—', 'Best'],
+        [`<span class="${p.net >= 0 ? 'pos' : 'neg'}">${signedAmt(p.net)}</span>`, 'Net'], [p.best ? p.best.toFixed(2) + 'x' : '—', 'Best'],
       ].map(([v, l]) => `<div class="panel"><b>${v}</b><small>${t(l)}</small></div>`).join('');
     } catch {}
   },
@@ -418,7 +475,7 @@ const RENDER = {
 $('#screen').addEventListener('click', e => {
   if (e.target.closest('[data-help]')) return dispatchEvent(new CustomEvent('game-help')); // the game opens its own sheet
   // a game's "Not enough balance" button goes straight to the Deposit screen
-  if (e.target.closest('[data-topup]')) { haptic('impactOccurred', 'light'); depAmount = depMethod = cryptoOrder = null; return go('deposit'); }
+  if (e.target.closest('[data-topup]')) { haptic('impactOccurred', 'light'); depAmount = depMethod = cryptoOrder = null; return go(isDemo() ? 'wallet' : 'deposit'); }
   if (isGame(screen)) return; // game modules handle their own clicks
   const card = e.target.closest('[data-go]'), act = e.target.closest('[data-act]'), f = e.target.closest('[data-filter]'), sh = e.target.closest('[data-sheet]');
   const lang = e.target.closest('[data-lang]');
@@ -440,6 +497,9 @@ $('#screen').addEventListener('click', e => {
   if (act.dataset.act === 'copy') return copyText(act.dataset.copy);
   if (act.dataset.act === 'check') return checkOrder(cryptoOrder.id, true);
   if (act.dataset.act === 'top') return go('top');
+  if (act.dataset.act === 'demo') return switchMode('demo');
+  if (act.dataset.act === 'real') return switchMode('real');
+  if (act.dataset.act === 'refill') return refillCoins();
 });
 
 // ---------- boot ----------
