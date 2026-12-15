@@ -229,3 +229,4 @@ dialog .d-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12
   .row2 { grid-template-columns: 1fr; } .pop { right: 10px; left: 10px; width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.nowrap td { white-space: nowrap; }
