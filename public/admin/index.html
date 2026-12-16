@@ -19,8 +19,14 @@
   <div class="signin-card">
     <img src="../img/emblem-128.webp" alt="" width="56" height="56">
     <h1>Plus Games Admin</h1>
-    <p id="signinMsg">Sign in through the bot. Open Telegram, send <code>/admin</code> to the bot, and tap the link it sends you.</p>
-    <p class="muted small">The link works once and expires after 10 minutes. Only Telegram accounts added as admins get one.</p>
+    <p id="signinMsg" hidden></p>
+    <form id="pwForm" class="signin-form">
+      <label class="field"><span>Username</span><input class="in" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label class="field"><span>Password</span><input class="in" name="password" type="password" autocomplete="current-password" required></label>
+      <label class="check"><input type="checkbox" name="remember"> Keep me signed in for 14 days</label>
+      <button class="btn primary" id="pwBtn">Sign in</button>
+    </form>
+    <p class="muted small">Admins with Telegram can also send <code>/admin</code> to the bot and tap the link it sends (it works once, for 10 minutes).</p>
   </div>
 </section>
 

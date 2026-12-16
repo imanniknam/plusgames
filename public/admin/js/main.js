@@ -65,6 +65,7 @@ function saveRange() { localStorage.setItem('pg_admin_range', JSON.stringify(ran
 // ---------- routing ----------
 let cleanup = null;
 export function route() {
+  if (!ctx.admin) return; // not signed in yet (the sign-in page is showing)
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   if (path.startsWith('login=')) return;
   const hit = ROUTES.map(([re, p]) => [re.exec(path), p]).find(([m]) => m);
@@ -146,8 +147,21 @@ $('#searchResults').addEventListener('click', () => { $('#searchResults').hidden
 // ---------- boot ----------
 function showSignin(msg) {
   $('#boot').hidden = true; $('#shell').hidden = true; $('#signin').hidden = false;
-  if (msg) $('#signinMsg').innerHTML = `${esc(msg)}<br><br>Send <code>/admin</code> to the bot for a new sign-in link.`;
+  $('#signinMsg').hidden = !msg; $('#signinMsg').textContent = msg ?? '';
+  $('#pwForm [name=username]').focus();
 }
+$('#pwForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = new FormData(e.target), btn = $('#pwBtn');
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    await api('/login-password', { username: f.get('username'), password: f.get('password'), remember: f.get('remember') === 'on' });
+    location.hash = '#/overview'; location.reload();
+  } catch (err) {
+    showSignin(err.message);
+    e.target.password.value = ''; e.target.password.focus();
+  } finally { btn.disabled = false; btn.textContent = 'Sign in'; }
+});
 addEventListener('signed-out', () => showSignin('Your session has ended.'));
 (async function boot() {
   const m = /^#login=([\w-]+)/.exec(location.hash);

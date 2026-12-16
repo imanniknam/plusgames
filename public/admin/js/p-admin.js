@@ -72,17 +72,41 @@ export const settingsPage = {
     const loadAdmins = () => section($('#sa'), async box => {
       const { items } = await api('/admins');
       const manage = can('admins.manage');
-      box.innerHTML = `<div class="card-head"><div><h2>Admins</h2><p>People who can sign in here. They open the bot, send /admin and tap the link. Changing a role signs that person out.</p></div></div>
-        ${table([{ label: 'Admin', render: a => `<b>${esc(a.name || 'No name')}</b>${a.username ? ` <small class="muted">@${esc(a.username)}</small>` : ''}<br><small class="mono muted">${a.id}</small>` },
+      box.innerHTML = `<div class="card-head"><div><h2>Admins</h2><p>People who can sign in here: on the web with a username and password, or (with Telegram) by sending /admin to the bot. Changing a role or password signs that person out.</p></div></div>
+        ${table([{ label: 'Admin', render: a => `<b>${esc(a.name || 'No name')}</b>${a.username ? ` <small class="muted">@${esc(a.username)}</small>` : ''}<br><small class="mono muted">${a.telegram ? a.id : 'web only'}</small>` },
+          { label: 'Web login', render: a => (a.login ? `<span class="mono">${esc(a.login)}</span>` : '<span class="muted">none</span>')
+            + (manage ? ` <button type="button" class="btn sm" data-pw="${a.id}">${a.login ? 'Change' : 'Set up'}</button>` : '') },
           { label: 'Role', render: a => `<span class="pill ${a.role === 'owner' ? 'acc' : ''}">${esc(a.role)}</span>${a.fromEnv ? ' <small class="muted">from ADMIN_IDS</small>' : ''}` },
           { label: 'Status', render: a => `<span class="pill ${a.active ? 'ok' : 'bad'}">${a.active ? 'active' : 'removed'}</span>` },
           { label: 'Last sign-in', render: a => esc(dt(a.lastLogin)) },
           { label: '', render: a => (manage && !a.fromEnv ? `<span class="actions"><select class="in sm" data-role="${a.id}">${['owner', 'admin', 'analyst'].map(r => `<option ${r === a.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
             <button class="btn sm ${a.active ? 'danger' : ''}" data-toggle="${a.id}" data-active="${a.active}">${a.active ? 'Remove' : 'Restore'}</button></span>` : '') }], items)}
-        ${manage ? `<form class="filters" id="na" style="padding:12px 0 0"><label class="field"><span>Telegram user ID</span><input class="in" name="id" inputmode="numeric" required></label>
-          <label class="field"><span>Name (optional)</span><input class="in" name="name" maxlength="60"></label>
-          <label class="field"><span>Role</span><select class="in" name="role"><option>analyst</option><option>admin</option><option>owner</option></select></label>
+        ${manage ? `<h3 style="margin:16px 0 4px">Add an admin</h3><p class="small muted">Give a username and password for web sign-in. The Telegram user ID is optional (only needed to sign in through the bot and get the weekly report in Telegram).</p>
+          <form class="filters" id="na" style="padding:8px 0 0">
+          <label class="field"><span>Name</span><input class="in" name="name" maxlength="60" required></label>
+          <label class="field"><span>Username</span><input class="in" name="login" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" pattern="[A-Za-z0-9._\\-]{3,32}"></label>
+          <label class="field"><span>Password</span><span class="actions" style="flex-wrap:nowrap"><input class="in mono" name="password" autocomplete="new-password" minlength="10" maxlength="200"><button type="button" class="btn sm" data-gen>Generate</button></span></label>
+          <label class="field"><span>Telegram user ID (optional)</span><input class="in" name="id" inputmode="numeric"></label>
+          <label class="field"><span>Role</span><select class="in" name="role"><option value="analyst">analyst (view only)</option><option>admin</option><option>owner</option></select></label>
           <span class="actions"><button class="btn primary">Add admin</button></span></form>` : ''}`;
+      const gen = () => { const a = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from(crypto.getRandomValues(new Uint32Array(14)), x => a[x % a.length]).join(''); };
+      $('[data-gen]', box)?.addEventListener('click', () => { $('#na [name=password]').value = gen(); });
+      $$('[data-pw]', box).forEach(b => { b.onclick = async () => {
+        const a = items.find(x => x.id === Number(b.dataset.pw)), d = $('#dialog');
+        d.innerHTML = `<form method="dialog"><div class="d-body"><h3>Web login for ${esc(a.name || a.id)}</h3>
+          <div class="d-text"><div class="grid" style="gap:10px;margin-top:8px">
+          <label class="field"><span>Username</span><input class="in" name="login" value="${esc(a.login ?? '')}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32"></label>
+          <label class="field"><span>New password (at least 10 characters)</span><span class="actions" style="flex-wrap:nowrap"><input class="in mono" name="password" autocomplete="new-password" value="${gen()}"><button type="button" class="btn sm" data-g>Generate</button></span></label>
+          <p class="small muted">Copy the password now and send it to them privately. It is stored only as a hash and cannot be shown again. They are signed out everywhere.</p></div></div></div>
+          <div class="d-foot">${a.login && a.telegram ? '<button type="button" class="btn ghost danger" data-rm>Remove web login</button>' : ''}<button type="button" class="btn ghost" data-no>Cancel</button><button type="button" class="btn primary" data-ok>Save</button></div></form>`;
+        const close = () => d.close();
+        $('[data-g]', d).onclick = () => { $('[name=password]', d).value = gen(); };
+        $('[data-no]', d).onclick = close;
+        const send = (body, btn) => busy(btn, async () => { await api(`/admins/${a.id}/web-login`, body); toast('Saved'); close(); loadAdmins(); });
+        $('[data-ok]', d).onclick = e => send({ login: $('[name=login]', d).value.trim(), password: $('[name=password]', d).value }, e.currentTarget);
+        $('[data-rm]', d)?.addEventListener('click', e => send({ remove: true }, e.currentTarget));
+        d.showModal();
+      }; });
       const save = async (body, btn) => busy(btn, async () => { await api('/admins', body); toast('Saved'); loadAdmins(); });
       $$('[data-role]', box).forEach(s => { s.onchange = async () => {
         const a = items.find(x => x.id === Number(s.dataset.role));
@@ -93,7 +117,12 @@ export const settingsPage = {
         const a = items.find(x => x.id === Number(b.dataset.toggle));
         if (await confirmDialog({ title: a.active ? 'Remove this admin?' : 'Restore this admin?', danger: a.active, confirm: a.active ? 'Remove' : 'Restore', html: a.active ? 'They are signed out at once and cannot sign in again.' : 'They can sign in again.' })) save({ id: a.id, role: a.role, active: !a.active }, b);
       }; });
-      $('#na')?.addEventListener('submit', e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); save({ id: Number(d.id), name: d.name, role: d.role, active: true }, $('button', e.target)); });
+      $('#na')?.addEventListener('submit', e => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(e.target));
+        if (!d.id && !d.login) return toast('Give a username and password, or a Telegram user ID', 'bad');
+        save({ id: d.id ? Number(d.id) : null, name: d.name, role: d.role, active: true, ...(d.login && { login: d.login.trim(), password: d.password }) }, $('button.primary', e.target));
+      });
     }, skeleton(4, 20));
     loadAdmins();
 

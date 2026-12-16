@@ -230,3 +230,8 @@ dialog .d-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .nowrap td { white-space: nowrap; }
+.signin-card { width: 100%; }
+.signin-form { display: grid; gap: 12px; margin: 18px 0 14px; text-align: left; }
+.signin-form .btn { width: 100%; justify-content: center; padding: 10px; }
+.signin-form .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); }
+#signinMsg:not([hidden]) { color: var(--warn); }
